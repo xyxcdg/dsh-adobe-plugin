@@ -1,0 +1,3 @@
+- insert:
+    - id: adobe-plugin
+      name: '@local/adobe'

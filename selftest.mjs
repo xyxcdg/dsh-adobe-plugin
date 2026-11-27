@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+/* selftest.mjs — @local/adobe 自检脚本。
+ *
+ *   node selftest.mjs            # 静态/环境自检（不启动任何 Adobe 应用）
+ *   node selftest.mjs --deep     # 额外 stat 各 app 可执行文件（体积/mtime）
+ *   node selftest.mjs --run ps   # 实跑一次 PS（COM 需已安装 Photoshop 且允许自动化）
+ *   node selftest.mjs --run ae   # 实跑一次 AE（-noui -r，会起 AfterFX 进程）
+ *   node selftest.mjs --run pr   # 实跑一次 PR（需 pymiere 已 install）
+ *
+ * 退出码：0 全通过 / 1 有失败项。
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  PLUGIN_DIR, STATE_DIR, LOG_DIR,
+  adobeStatus, aeRun, psRun, prRun, toolDefinitions,
+} from './lib/core.js';
+
+const results = [];
+function check(name, ok, detail) {
+  results.push({ name, ok: !!ok, detail: detail === undefined ? '' : String(detail) });
+}
+function section(t) { results.push({ section: t }); }
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const deep = argv.includes('--deep');
+  const runIdx = argv.indexOf('--run');
+  const runApp = runIdx >= 0 ? argv[runIdx + 1] : null;
+
+  section('文件完整性');
+  for (const f of ['index.js', 'client.js', 'cordis.patch.yml', 'package.json', 'icon.svg', 'lib/core.js', 'scripts/ps-runner.ps1', 'scripts/pr-runner.py']) {
+    const p = path.join(PLUGIN_DIR, f);
+    check('存在 ' + f, fs.existsSync(p), fs.existsSync(p) ? fs.statSync(p).size + ' B' : '缺失');
+  }
+
+  section('运行时目录');
+  check('STATE_DIR 可用', (() => { try { fs.mkdirSync(STATE_DIR, { recursive: true }); return true; } catch (e) { return e.message; } })());
+  check('LOG_DIR 可用', (() => { try { fs.mkdirSync(LOG_DIR, { recursive: true }); return true; } catch (e) { return e.message; } })());
+
+  section('工具定义');
+  const defs = typeof toolDefinitions === 'function' ? toolDefinitions() : toolDefinitions;
+  const names = defs.map((d) => d.name);
+  check('工具数量 >= 6', defs.length >= 6, defs.length);
+  for (const want of ['adobe_status', 'adobe_ae_script', 'adobe_ae_render', 'adobe_ps_script', 'adobe_pr_script', 'adobe_run']) {
+    check('含工具 ' + want, names.includes(want));
+  }
+  for (const d of defs) {
+    const okShape = d && typeof d.execute === 'function' && d.output && d.output.schema;
+    check('工具形状合法 ' + (d && d.name), okShape, okShape ? '' : '缺少 execute/output');
+  }
+
+  section('应用检测（adobeStatus）');
+  let st;
+  try {
+    st = await adobeStatus(deep);
+    check('adobeStatus 返回 ok', st && st.ok === true);
+    check('platform', !!st.platform, st.platform);
+    for (const k of ['ae', 'ps', 'pr']) {
+      const a = st.apps && st.apps[k];
+      check('检测 ' + k.toUpperCase(), a && a.found, a && a.found ? (a.version || a.exe) : '未找到');
+    }
+  } catch (e) {
+    check('adobeStatus 执行', false, (e && e.stack) || e);
+  }
+
+  if (runApp) {
+    section('实跑 --run ' + runApp);
+    const probe = 'app.name + " " + (app.version || "")';
+    try {
+      let r;
+      if (runApp === 'ae') r = await aeRun({ code: probe, timeoutMs: 120000 });
+      else if (runApp === 'ps') r = await psRun({ code: probe, timeoutMs: 120000 });
+      else if (runApp === 'pr') r = await prRun({ code: probe, timeoutMs: 120000 });
+      else throw new Error('未知 --run 目标: ' + runApp);
+      check('run ' + runApp + ' ok', r && r.ok === true, JSON.stringify(r && (r.error || r.result || r.process || r)).slice(0, 300));
+    } catch (e) {
+      check('run ' + runApp, false, (e && e.message) || e);
+    }
+  }
+
+  // 汇总
+  const fails = results.filter((r) => r.section === undefined && !r.ok);
+  let line = '';
+  for (const r of results) {
+    if (r.section) { line += '\n== ' + r.section + ' ==\n'; continue; }
+    line += (r.ok ? '  PASS ' : '  FAIL ') + r.name + (r.detail ? '  [' + r.detail + ']' : '') + '\n';
+  }
+  line += '\n合计: ' + (results.filter((r) => r.section === undefined).length) + ' 项, 失败 ' + fails.length + '\n';
+  process.stdout.write(line + '\n');
+  process.exit(fails.length === 0 ? 0 : 1);
+}
+
+main().catch((e) => {
+  process.stdout.write('selftest 崩溃: ' + ((e && e.stack) || e) + '\n');
+  process.exit(1);
+});

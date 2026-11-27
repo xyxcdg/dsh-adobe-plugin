@@ -1,0 +1,15 @@
+# runtime artifacts
+logs/
+state/
+tmp/
+node_modules/
+*.log
+*.bak
+*.bak-*
+
+# unpacked / temp copies of the CEP panel (the .zxp itself is committed)
+scripts/_zxp/
+scripts/_zxp.zip
+
+.DS_Store
+Thumbs.db
