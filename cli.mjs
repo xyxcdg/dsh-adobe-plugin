@@ -59,15 +59,15 @@ async function main() {
     }
     case 'ae-script': {
       const code = readCode(pos[0]);
-      return await aeRun(code, { timeoutMs: num(opt.timeout), quit: !!opt.quit });
+      return await aeRun({ code, timeoutMs: num(opt.timeout), quit: !!opt.quit });
     }
     case 'ps-script': {
       const code = readCode(pos[0]);
-      return await psRun(code, { timeoutMs: num(opt.timeout), quit: !!opt.quit });
+      return await psRun({ code, timeoutMs: num(opt.timeout), quit: !!opt.quit });
     }
     case 'pr-script': {
       const code = readCode(pos[0]);
-      return await prRun(code, { timeoutMs: num(opt.timeout), python: opt.python });
+      return await prRun({ code, timeoutMs: num(opt.timeout), python: opt.python });
     }
     case 'ae-render': {
       return await aeRender({
@@ -87,9 +87,9 @@ async function main() {
     case 'run': {
       const app = pos[0];
       const code = readCode(pos[1]);
-      if (app === 'ae') return await aeRun(code, { timeoutMs: num(opt.timeout), quit: !!opt.quit });
-      if (app === 'ps') return await psRun(code, { timeoutMs: num(opt.timeout), quit: !!opt.quit });
-      if (app === 'pr') return await prRun(code, { timeoutMs: num(opt.timeout), python: opt.python });
+      if (app === 'ae') return await aeRun({ code, timeoutMs: num(opt.timeout), quit: !!opt.quit });
+      if (app === 'ps') return await psRun({ code, timeoutMs: num(opt.timeout), quit: !!opt.quit });
+      if (app === 'pr') return await prRun({ code, timeoutMs: num(opt.timeout), python: opt.python });
       throw new Error('未知 app: ' + app + '（应为 ae|ps|pr）');
     }
     case 'tools': {
