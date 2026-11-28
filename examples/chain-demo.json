@@ -1,0 +1,5 @@
+[
+  { "name": "layer.rename", "params": { "comp": "Scene", "layers": ["Red", "Blue"], "template": "Bg_{i}" } },
+  { "name": "marker.add", "params": { "comp": "Scene", "times": [0.5, 1.5], "comment": "beat" } },
+  { "name": "text.batch", "params": { "comp": "Scene", "items": [{ "layer": "Hello DSH", "text": "Changed by DSH" }] } }
+]

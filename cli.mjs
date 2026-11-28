@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 /* cli.mjs — @local/adobe 的命令行入口。
  *
- * 不依赖 DSH 宿主，直接复用 lib/core.js：
+ * 不依赖 DSH 宿主，直接复用 lib/core.js（与插件工具同一套代码）：
  *   node cli.mjs status [--deep]
  *   node cli.mjs ae-script <file.jsx> [--quit] [--timeout ms]
  *   node cli.mjs ps-script <file.jsx> [--quit] [--timeout ms]
  *   node cli.mjs pr-script <file.jsx> [--timeout ms]
  *   node cli.mjs ae-render <project.aep> [--comp name] [--output path] [--start n] [--end n] [--step n]
  *   node cli.mjs run <ae|ps|pr> <file.jsx> [--quit] [--timeout ms]
- *   node cli.mjs tools            # 打印已注册的工具清单
+ *   node cli.mjs actions                      # 列出 14 个高层动作及参数
+ *   node cli.mjs action <name> [--params '<json>'] [--dry-run] [--no-undo] [--quit] [--timeout ms]
+ *   node cli.mjs inspect [--comp name] [--depth 1|2|3] [--max-layers n] [--no-keys] [--timeout ms]
+ *   node cli.mjs tools                        # 打印已注册的工具清单
  *
  * 输出统一为 JSON（stdout），退出码：0 成功 / 1 失败。
  */
@@ -17,12 +20,15 @@ import path from 'node:path';
 import {
   adobeStatus,
   aeRun,
+  aeAction,
+  aeInspect,
   psRun,
   prRun,
   aeRender,
   toolDefinitions,
   log,
 } from './lib/core.js';
+import { listActions } from './lib/actions.js';
 
 function parseArgs(argv) {
   const pos = [];
@@ -48,14 +54,26 @@ function readCode(p) {
 
 function num(v) { return v === undefined ? undefined : Number(v); }
 
+function parseParams(v) {
+  if (v === undefined || v === true) return {};
+  const s = String(v).trim();
+  if (!s) return {};
+  // 允许直接传文件路径，便于参数很长时落盘
+  if (s.startsWith('@')) {
+    const f = s.slice(1);
+    if (!fs.existsSync(f)) throw new Error('参数文件不存在: ' + f);
+    return JSON.parse(fs.readFileSync(f, 'utf8'));
+  }
+  return JSON.parse(s);
+}
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { pos, opt } = parseArgs(rest);
 
   switch (cmd) {
     case 'status': {
-      const r = await adobeStatus(!!opt.deep);
-      return r;
+      return await adobeStatus(!!opt.deep);
     }
     case 'ae-script': {
       const code = readCode(pos[0]);
@@ -92,8 +110,41 @@ async function main() {
       if (app === 'pr') return await prRun({ code, timeoutMs: num(opt.timeout), python: opt.python });
       throw new Error('未知 app: ' + app + '（应为 ae|ps|pr）');
     }
+    case 'actions': {
+      return { ok: true, count: listActions().length, actions: listActions() };
+    }
+    case 'action': {
+      const name = pos[0];
+      const stepsArg = opt.steps;
+      if (!name && !stepsArg) throw new Error('缺少动作名（node cli.mjs actions 可列出全部）或 --steps @chain.json');
+      return await aeAction({
+        name,
+        params: parseParams(opt.params),
+        steps: stepsArg ? parseParams(stepsArg) : undefined,
+        stopOnError: opt['stop-on-error'] === true ? true : undefined,
+        project: typeof opt.project === 'string' ? opt.project : undefined,
+        save: opt.save === true,
+        saveAs: typeof opt['save-as'] === 'string' ? opt['save-as'] : undefined,
+        dryRun: !!opt['dry-run'],
+        noUndo: !!opt['no-undo'],
+        undoLabel: typeof opt['undo-label'] === 'string' ? opt['undo-label'] : undefined,
+        timeoutMs: num(opt.timeout),
+        quit: !!opt.quit,
+      });
+    }
+    case 'inspect': {
+      return await aeInspect({
+        comp: opt.comp,
+        depth: num(opt.depth),
+        maxLayers: num(opt['max-layers']),
+        keyframes: !opt['no-keys'],
+        props: typeof opt.props === 'string' ? opt.props.split(',') : undefined,
+        project: typeof opt.project === 'string' ? opt.project : undefined,
+        timeoutMs: num(opt.timeout),
+      });
+    }
     case 'tools': {
-      return toolDefinitions().map((t) => ({ name: t.name, description: t.description }));
+      return { ok: true, count: toolDefinitions.length, tools: toolDefinitions.map((t) => ({ name: t.name, description: t.description })) };
     }
     case undefined:
     case '-h':
@@ -107,6 +158,9 @@ async function main() {
           'node cli.mjs pr-script <file.jsx> [--timeout ms]',
           'node cli.mjs ae-render <project.aep> [--comp name] [--output path] [--start n] [--end n] [--step n]',
           'node cli.mjs run <ae|ps|pr> <file.jsx> [--quit] [--timeout ms]',
+          "node cli.mjs actions",
+          "node cli.mjs action <name> [--params '<json>'|--params @file.json] [--dry-run] [--no-undo] [--quit] [--timeout ms]",
+          'node cli.mjs inspect [--comp name] [--depth 1|2|3] [--max-layers n] [--no-keys] [--timeout ms]',
           'node cli.mjs tools',
         ],
       };

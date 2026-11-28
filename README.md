@@ -1,7 +1,9 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-宿主半注册 6 个工具 + `/adobe/api/*` 路由，客户端半提供侧边栏面板（状态 / AE 脚本 / PS 脚本 / PR 脚本 / AE 渲染 / 设置）。
+宿主半注册 8 个工具（含 AE 高层动作库与结构检查）+ `/adobe/api/*` 路由，客户端半提供侧边栏面板（状态 / AE 脚本 / PS 脚本 / PR 脚本 / AE 渲染 / 设置）。
+
+**设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
 ## 一、能力面（对标同类插件的功能矩阵）
 
@@ -9,11 +11,38 @@
 |---|---|---|---|---|
 | 执行任意 ExtendScript | ✅ | ✅ | ✅ | AE: `AfterFX.exe -noui -r`；PS: COM `Photoshop.Application.DoJavaScript`；PR: pymiere CEP 桥 |
 | 返回值/结果回传 | ✅ | ✅ | ✅ | ExtendScript `File` 写 UTF-8 JSON 信封 / DoJavaScript 返回串 |
+| **高层动作库（14 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
+| **多动作串联（一次 AE 启动跑完整链）** | ✅ | — | — | `steps:[{name,params}]`，每步独立 try + 遇错即停开关 |
+| **打开/保存真实工程（.aep）** | ✅ | — | — | 执行前 `app.open(File)`、成功后 `app.project.save(File)`，回报 `project.opened/saved` |
+| **结构只读检查（合成/层/关键帧/效果）** | ✅ | — | — | `lib/inspect.jsx`，depth 1/2/3，可直接喂给 AI 当上下文 |
+| **失败回滚（undo group）** | ✅ | — | — | `app.beginUndoGroup`/`endUndoGroup` + 失败尽力 `app.undo()`，回报 `undone` |
 | 后台渲染出片 | ✅ | — | — | `aerender.exe` 全参数（comp/output/帧范围/模板/续渲） |
 | 应用检测 + 版本 | ✅ | ✅ | ✅ | 扫描安装目录，正则识别 `20xx` 版本 |
 | 面板交互 | ✅ | ✅ | ✅ | client.js 侧边栏面板（6 个 tab） |
 | 命令行驱动 | ✅ | ✅ | ✅ | `node cli.mjs ...` |
-| 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` |
+| 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` |
+
+### AE 高层动作（14 个，`adobe_ae_action` / `node cli.mjs actions`）
+
+| 动作 | 作用 | 关键参数 |
+|---|---|---|
+| `comp.create` | 新建合成 | name/width/height/duration/frameRate |
+| `layer.stagger` | 批量错帧（序列动画） | frames 或 ms、reverse、unit |
+| `layer.offset` | 序列排布（首尾相接） | gap、startAt、useOwnDuration |
+| `layer.trim` | 裁剪到区间/工作区/整合成 | in/out、mode |
+| `layer.rename` | 批量重命名（正则或模板） | pattern+replacement 或 template |
+| `layer.precomp` | 批量预合成 | name、moveAllAttributes |
+| `prop.ease` | 批量时间缓动 | props、influence、which |
+| `prop.expression` | 批量写/清/读表达式 | props、expression、mode |
+| `prop.align` | 关键帧吸附帧/秒网格 | grid、mode、offset |
+| `time.remap` | 变速/冻结帧/自定义映射 | mode、speed、freezeAt、custom |
+| `asset.replace` | 批量换素材（保留效果动画） | targets 或 layers+path |
+| `text.batch` | 批量改文本 | items[{layer,text}] 或 text/find+replace |
+| `render.queue` | 加入渲染队列 | outputPath、template、renderNow |
+| `marker.add` | 批量加标记 | times 或 markers[{time,comment}] |
+
+除 `comp.create` 外都要给 `comp`（名或 id），并用 `layers:[...]` 或 `all:true` 指定作用范围 —— **无界面模式没有选中图层，不会替你猜**。参数不全时宿主侧预检直接拒（几十毫秒），不会白等 AE 冷启动。`dryRun:true` 只校验不启动。
+
 
 ## 二、版本兼容
 
@@ -44,10 +73,12 @@ dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-
 ### 1) 面板
 DSH 侧边栏 →「Adobe 操控」→ 选 tab。
 
-### 2) AI 工具（宿主注册的 6 个）
+### 2) AI 工具（宿主注册的 8 个）
 - `adobe_status { deep? }` — 检测 AE/PS/PR（`deep=true` 附带 exe 大小/mtime）
-- `adobe_ae_script { code, timeoutMs?, quit? }` — 跑 ExtendScript
+- `adobe_ae_script { code, project?, save?, timeoutMs?, quit? }` — 跑 ExtendScript
 - `adobe_ae_render { project, comp?, compIndex?, output?, startFrame?, endFrame?, frameStep?, omTemplate?, rsTemplate?, continueRender?, timeoutMs? }` — 后台渲染
+- `adobe_ae_action { name?, params?, steps?, project?, save?, saveAs?, dryRun?, noUndo?, undoLabel?, timeoutMs?, quit? }` — **高层动作 / 多步链**
+- `adobe_ae_inspect { comp?, depth?, maxLayers?, props?, keyframes?, project?, timeoutMs? }` — **结构只读检查**
 - `adobe_ps_script { code, timeoutMs?, quit? }` — 跑 JSX（COM）
 - `adobe_pr_script { code, timeoutMs?, python? }` — 跑 JSX（pymiere）
 - `adobe_run { app: 'ae'|'ps'|'pr', code, timeoutMs?, quit? }` — 通用入口
@@ -55,6 +86,15 @@ DSH 侧边栏 →「Adobe 操控」→ 选 tab。
 示例（AI 直接调用）：
 ```
 adobe_ps_script({ code: 'app.activeDocument.title' })
+adobe_ae_inspect({ project: 'D:/work/a.aep', comp: 'Main', depth: 2 })
+adobe_ae_action({
+  project: 'D:/work/a.aep', save: true,
+  steps: [
+    { name: 'layer.rename', params: { comp: 'Main', layers: ['Red','Blue'], template: 'Bg_{i}' } },
+    { name: 'marker.add',   params: { comp: 'Main', times: [0.5, 1.5], comment: 'beat' } },
+    { name: 'prop.ease',    params: { comp: 'Main', all: true, props: ['Position','Scale'], influence: 35 } }
+  ]
+})
 adobe_ae_render({ project: 'D:/work/a.aep', comp: 'Main', output: 'D:/out/main.mp4' })
 ```
 
@@ -65,13 +105,20 @@ node cli.mjs ae-script D:\work\hello.jsx --quit
 node cli.mjs ps-script D:\work\hello.jsx
 node cli.mjs ae-render D:\work\a.aep --comp Main --output D:\out\main.mp4
 node cli.mjs run pr D:\work\hello.jsx
+
+node cli.mjs actions                                  # 列 14 个动作与参数
+node cli.mjs action comp.create --params '{"name":"T","width":1920,"height":1080}'
+node cli.mjs action --steps @chain.json --project D:\work\a.aep --save
+node cli.mjs inspect --project D:\work\a.aep --comp Main --depth 3
+node cli.mjs action prop.ease --params @p.json --dry-run   # 只校验，不启动 AE
 ```
 
 ### 4) 自检
 ```powershell
-node selftest.mjs           # 文件完整性 + 工具形状 + 应用检测
-node selftest.mjs --deep    # 额外 stat 各 exe
-node selftest.mjs --run ps  # 真跑一次（会启动 Photoshop）
+node selftest.mjs                                  # 文件完整性 + 工具形状 + 应用检测
+node selftest.mjs --deep                           # 额外 stat 各 exe
+node selftest.mjs --run ps                         # 真跑一次（会启动 Photoshop）
+node verify-actions.mjs                            # 动作库静态自检（129 项，不需要 AE 在跑）
 ```
 
 ## 五、ExtendScript 注意事项
@@ -110,17 +157,29 @@ dsh-adobe-plugin/
 ├─ index.js                # 宿主半：工具注册 + /adobe/api 路由
 ├─ client.js               # 客户端半：侧边栏面板
 ├─ icon.svg
-├─ lib/core.js             # 全部宿主逻辑（检测/执行/渲染/工具定义）
+├─ lib/core.js             # 全部宿主逻辑（检测/执行/动作/检查/渲染/工具定义）
+├─ lib/actions.js          # 动作注册表 + 参数校验 + 脚本体组装 + ExtendScript 助手
+├─ lib/actions/*.jsx       # 14 个动作模板（可直接编辑，按 mtime 热读）
+├─ lib/inspect.jsx         # 结构只读检查脚本
 ├─ scripts/ps-runner.ps1   # PS COM 执行器
 ├─ scripts/pr-runner.py    # PR pymiere 执行器
 ├─ cli.mjs                 # 命令行入口
-├─ selftest.mjs            # 自检
+├─ selftest.mjs            # 自检（环境/工具形状）
+├─ verify-actions.mjs      # 动作库静态自检（129 项）
+├─ examples/               # 可跑示例（造工程 / 多步链 / 另存 / 读回）
 └─ locale/{zh,en}.json     # 面板文案
 ```
 
 ## 九、已知边界
 
+- **AE 每次 `-noui -r` 都是独立进程 + 空工程**：分步调用之间状态不保留。所以真实工作流必须写成 `steps`（一次启动跑完整链）+ `project`（打开磁盘上的 .aep）+ `save`（落盘）。这是本插件的核心用法，不是可选项。已实测：打开 aep → 3 步动作 → 保存 → 重新 inspect 读回，改名/标记/文本全部落盘可见。
+- **`app.newProject()` 在 `-noui` 命令行模式下会让 AE 崩溃（0xC0000005）**：新建工程请另存 `app.project.save(new File(path))`（AE 启动时本就是空工程），不要在脚本里调 `newProject`。
+- **`-noui` 下 `app.project.activeItem` 通常为空**：所以每个动作都要求显式 `comp`，别指望"当前合成"。
+- **有步骤失败时不保存**：`steps` 链里任一步失败（`failedSteps>0`）时，即使传了 `save`/`saveAs` 也**不落盘**，返回 `ok:false` + `project.saveSkipped:"有步骤失败，已跳过保存（避免半成品落盘）"`。改了一半就保存等于把工程改坏，这条是硬的。
+- **链是按名字定位图层的，重复跑同名改名会失败**：第二次跑同一条「Red→Bg_1」的链会报「有 2 个图层没找到（可用 strict:false 忽略）」。这是有意的严格保护，见 `examples/README.md`。
+- **undo 回滚是尽力而为**：`-noui` 模式下 AE 未必维护撤销栈，`undone` 只如实回报"试过且没报错"，不承诺一定回滚成功。要硬回滚请先 `saveAs` 另存或备份 .aep。
 - PS 自动化要求 Photoshop 允许「脚本事件」且没有模态对话框卡住；`DisplayDialogs=3` 已设（不弹窗）。
-- AE `-r` 需要 AE 未被另一个交互实例独占（同时开 GUI 跑 `-r` 可能排队）。
+- AE `-r` 需要 AE 未被另一个交互实例独占（同时开 GUI 跑 `-r` 可能排队）。首次冷启动约 50 秒，热启动约 13–17 秒。
 - PR 依赖 CEP 桥，pymiere 与 PR 版本需匹配；PR 升级后若桥失效，重跑 `pymiere.install()`。
 - 本插件的检测以「本机安装目录」为准；无 Adobe 的机器上 `adobe_status` 会返回各 app `found:false`，属正常。
+- AE 的 C++ 效果插件（AE SDK）不在本插件范围内：本机没有 AE SDK 头文件，且那属于编译期 SDK 工程，不是脚本层能覆盖的能力。

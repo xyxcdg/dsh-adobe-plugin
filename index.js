@@ -1,14 +1,16 @@
 /**
  * Host half of @local/adobe.
  *
- * 给 agent 注册 6 个工具（adobe_status / adobe_ae_script / adobe_ae_render /
- * adobe_ps_script / adobe_pr_script / adobe_run），并在 Harness web 服务器挂
- * /adobe/api/* 给客户端面板用（同源，无 CORS）。逻辑全在 ./lib/core.js，纯 ESM。
+ * 给 agent 注册 8 个工具（adobe_status / adobe_ae_script / adobe_ae_render /
+ * adobe_ae_action / adobe_ae_inspect / adobe_ps_script / adobe_pr_script / adobe_run），
+ * 并在 Harness web 服务器挂 /adobe/api/* 给客户端面板用（同源，无 CORS）。
+ * 逻辑全在 ./lib/core.js，纯 ESM。
  */
 import {
-  adobeStatus, aeRun, aeRender, psRun, prRun,
+  adobeStatus, aeRun, aeRender, aeAction, aeInspect, psRun, prRun,
   toolDefinitions as adobeToolDefs, log,
 } from './lib/core.js';
+import { listActions } from './lib/actions.js';
 
 const PREFIX = '/adobe';
 
@@ -38,6 +40,9 @@ async function handle(req, res) {
       try { deep = new URL(req.url || '/', 'http://127.0.0.1').searchParams.get('deep') === '1'; } catch { /* ignore */ }
       return sendJson(res, 200, await adobeStatus(deep));
     }
+    if (req.method === 'GET' && route === '/api/ae/actions') {
+      return sendJson(res, 200, { ok: true, count: listActions().length, actions: listActions() });
+    }
 
     // ---- POST（写操作必须本地带 X-Adobe 头，挡掉任意网页跨站提交）
     const guarded = req.method === 'POST' && req.headers['x-adobe'] === '1';
@@ -45,6 +50,8 @@ async function handle(req, res) {
 
     if (guarded && route === '/api/ae/script') return sendJson(res, 200, await aeRun(await readBody(req)));
     if (guarded && route === '/api/ae/render') return sendJson(res, 200, await aeRender(await readBody(req)));
+    if (guarded && route === '/api/ae/action') return sendJson(res, 200, await aeAction(await readBody(req)));
+    if (guarded && route === '/api/ae/inspect') return sendJson(res, 200, await aeInspect(await readBody(req)));
     if (guarded && route === '/api/ps/script') return sendJson(res, 200, await psRun(await readBody(req)));
     if (guarded && route === '/api/pr/script') return sendJson(res, 200, await prRun(await readBody(req)));
 

@@ -29,7 +29,7 @@ async function main() {
   const runApp = runIdx >= 0 ? argv[runIdx + 1] : null;
 
   section('文件完整性');
-  for (const f of ['index.js', 'client.js', 'cordis.patch.yml', 'package.json', 'icon.svg', 'lib/core.js', 'scripts/ps-runner.ps1', 'scripts/pr-runner.py']) {
+  for (const f of ['index.js', 'client.js', 'cordis.patch.yml', 'package.json', 'icon.svg', 'lib/core.js', 'lib/actions.js', 'lib/inspect.jsx', 'scripts/ps-runner.ps1', 'scripts/pr-runner.py', 'cli.mjs', 'verify-actions.mjs']) {
     const p = path.join(PLUGIN_DIR, f);
     check('存在 ' + f, fs.existsSync(p), fs.existsSync(p) ? fs.statSync(p).size + ' B' : '缺失');
   }
@@ -41,9 +41,27 @@ async function main() {
   section('工具定义');
   const defs = typeof toolDefinitions === 'function' ? toolDefinitions() : toolDefinitions;
   const names = defs.map((d) => d.name);
-  check('工具数量 >= 6', defs.length >= 6, defs.length);
-  for (const want of ['adobe_status', 'adobe_ae_script', 'adobe_ae_render', 'adobe_ps_script', 'adobe_pr_script', 'adobe_run']) {
+  check('工具数量 >= 8', defs.length >= 8, defs.length);
+  for (const want of ['adobe_status', 'adobe_ae_script', 'adobe_ae_render', 'adobe_ae_action', 'adobe_ae_inspect', 'adobe_ps_script', 'adobe_pr_script', 'adobe_run']) {
     check('含工具 ' + want, names.includes(want));
+  }
+
+  section('动作库');
+  try {
+    const act = await import('./lib/actions.js');
+    const list = act.listActions();
+    check('动作数 = 14', list.length === 14, list.length);
+    check('助手函数已内置', act.HELPERS.includes('__targetComp') && act.HELPERS.includes('__pickLayers'));
+    const missingTpl = act.ACTIONS.filter((a) => !fs.existsSync(path.join(act.ACTION_DIR, a.file)));
+    check('14 个模板文件齐全', missingTpl.length === 0, missingTpl.map((a) => a.file).join(','));
+    const probe = act.buildActionCode('comp.create', { name: 'selftest' });
+    check('buildActionCode 可组装', probe.length > 500 && probe.includes('__P'));
+    check('validateAction 拦未知动作', act.validateAction('nope', {}).ok === false);
+    const stepsProbe = act.buildStepsCode([{ name: 'comp.create', params: { name: 'a' } }, { name: 'marker.add', params: { comp: 'a', times: [1] } }]);
+    check('buildStepsCode 可组装', stepsProbe.includes('__stop') && stepsProbe.includes('marker.add'));
+    check('详细自检入口存在（node verify-actions.mjs）', fs.existsSync(path.join(PLUGIN_DIR, 'verify-actions.mjs')));
+  } catch (e) {
+    check('动作库可加载', false, (e && e.message) || e);
   }
   for (const d of defs) {
     const okShape = d && typeof d.execute === 'function' && d.output && d.output.schema;
