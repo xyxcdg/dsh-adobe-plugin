@@ -11,5 +11,11 @@ node_modules/
 scripts/_zxp/
 scripts/_zxp.zip
 
+# 根目录临时草稿（复刻分析中间产物，不入库）
+tmp_*
+qc3_*.jpg
+_seg.mp4
+_test.mp4
+
 .DS_Store
 Thumbs.db

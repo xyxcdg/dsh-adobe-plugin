@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-宿主半注册 8 个工具（含 AE 高层动作库与结构检查）+ `/adobe/api/*` 路由，客户端半提供侧边栏面板（状态 / AE 脚本 / **动作库** / PS 脚本 / PR 脚本 / AE 渲染 / 设置）。
+宿主半注册 10 个工具（含 AE 高层动作库 / PR 动作库 / 结构检查 / **复刻引擎**）+ `/adobe/api/*` 路由，客户端半提供侧边栏面板（状态 / AE 脚本 / **动作库** / PS 脚本 / PR 脚本 / AE 渲染 / 设置）。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -11,7 +11,9 @@
 |---|---|---|---|---|
 | 执行任意 ExtendScript | ✅ | ✅ | ✅ | AE: `AfterFX.exe -noui -r`；PS: COM `Photoshop.Application.DoJavaScript`；PR: pymiere CEP 桥 |
 | 返回值/结果回传 | ✅ | ✅ | ✅ | ExtendScript `File` 写 UTF-8 JSON 信封 / DoJavaScript 返回串 |
-| **高层动作库（26 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
+| **AE 高层动作库（42 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
+| **PR 高层动作（8 个，JSON 参数）** | — | — | ✅ | `lib/pr-actions/*.jsx` + `lib/pr-actions.js`，pymiere 驱动 |
+| **手法复刻（视频 → 反推手法 → 1:1 重建 → 存模板）** | ✅ | — | — | `lib/replicate.js` + `scripts/replicate-analyze.py`（ffmpeg/numpy 量化节奏/卡点/色弧/闪光） |
 | **多动作串联（一次 AE 启动跑完整链）** | ✅ | — | — | `steps:[{name,params}]`，每步独立 try + 遇错即停开关 |
 | **打开/保存真实工程（.aep）** | ✅ | — | — | 执行前 `app.open(File)`、成功后 `app.project.save(File)`，回报 `project.opened/saved` |
 | **结构只读检查（合成/层/关键帧/效果）** | ✅ | — | — | `lib/inspect.jsx`，depth 1/2/3，可直接喂给 AI 当上下文 |
@@ -22,7 +24,7 @@
 | 命令行驱动 | ✅ | ✅ | ✅ | `node cli.mjs ...` |
 | 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-client.mjs` |
 
-### AE 高层动作（26 个，`adobe_ae_action` / `node cli.mjs actions`）
+### AE 高层动作（42 个，`adobe_ae_action` / `node cli.mjs actions`）
 
 | 动作 | 作用 | 关键参数 |
 |---|---|---|
@@ -56,6 +58,40 @@
 除 `comp.create` 外都要给 `comp`（名或 id），并用 `layers:[...]` 或 `all:true` 指定作用范围 —— **无界面模式没有选中图层，不会替你猜**。参数不全时宿主侧预检直接拒（几十毫秒），不会白等 AE 冷启动。`dryRun:true` 只校验不启动。
 
 
+### PR 高层动作（8 个，`adobe_pr_action`）
+
+| 动作 | 作用 | 关键参数 |
+|---|---|---|
+| `seq.info` | 读当前序列信息（名称/尺寸/帧率/时长/轨道） | — |
+| `seq.markers` | 批量加序列标记 | times 或 markers[{time,comment}] |
+| `beat.markers` | 按 BPM 自动铺节拍标记 | bpm、offset、duration |
+| `seq.build` | 新建序列 | name、width、height、fps |
+| `seq.place` | 把素材按计划铺到时间线（逐条 in/out） | items[{path,in,out,start,track}] |
+| `seq.autocut` | 按节拍点自动切分/排列素材 | clips、cutEvery、bpm |
+| `seq.transition` | 批量加转场（qe DOM，版本敏感） | kind、duration、targets |
+| `seq.export` | 序列导出到文件 | output、preset |
+
+### 手法复刻（`adobe_replicate`）
+
+把一条参考视频交给 agent，反推出它的**可量化手法档案**，再在 AE 里 1:1 搭成合成，并把档案存成可复用模板：
+
+```
+# 1) 分析：反推节奏/卡点/闪光/色弧/镜头表 → 手法档案 profile.json
+adobe_replicate({ action: 'analyze', video: 'D:/ref/REF.mp4', out: 'D:/work/ref_profile.json' })
+
+# 2) 重建：按档案 + 一组原始素材，在 AE 里搭出 1:1 合成（生成独立 build.jsx，可直接跑）
+adobe_replicate({ action: 'rebuild', profilePath: 'D:/work/ref_profile.json',
+                  clipsDir: 'D:/素材/raw', compName: '复刻_REF', grade: true, vibrance: 25 })
+
+# 3) 存模板：档案 + README + build.jsx 落到 state/replicate-templates/<label>_<stamp>/
+adobe_replicate({ action: 'save', profilePath: 'D:/work/ref_profile.json' })
+
+# 4) 列模板
+adobe_replicate({ action: 'list' })
+```
+
+档案包含：`media`（时长/帧率/分辨率）、`rhythm`（cpm@{0.10/0.20/0.30/0.40}、镜头间隔分布、频闪比、最长镜、镜头时长直方）、`audio`（BPM、8 段能量）、`beatAlign`（节拍命中率与周期）、`color`（亮度/饱和/色相 8 段弧、白闪时刻、黑白段）、`technique`（节奏标签、剪辑风格、能量曲线、色彩基调、建议切镜间隔）、`shotPlan`（逐镜 start/end/dur）。重建时自动铺镜头、加白闪转场、「」底部字幕、Vibrance 调色层。
+
 ## 二、版本兼容
 
 本机实测安装（检测按安装目录名里的 `20xx` 自动识别版本，互不干扰）：
@@ -85,7 +121,7 @@ dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-
 ### 1) 面板
 DSH 侧边栏 →「Adobe 操控」→ 选 tab。
 
-### 2) AI 工具（宿主注册的 8 个）
+### 2) AI 工具（宿主注册的 10 个）
 - `adobe_status { deep? }` — 检测 AE/PS/PR（`deep=true` 附带 exe 大小/mtime）
 - `adobe_ae_script { code, project?, save?, timeoutMs?, quit? }` — 跑 ExtendScript
 - `adobe_ae_render { project, comp?, compIndex?, output?, startFrame?, endFrame?, frameStep?, omTemplate?, rsTemplate?, continueRender?, timeoutMs? }` — 后台渲染
@@ -93,6 +129,8 @@ DSH 侧边栏 →「Adobe 操控」→ 选 tab。
 - `adobe_ae_inspect { comp?, depth?, maxLayers?, props?, keyframes?, project?, timeoutMs? }` — **结构只读检查**
 - `adobe_ps_script { code, timeoutMs?, quit? }` — 跑 JSX（COM）
 - `adobe_pr_script { code, timeoutMs?, python? }` — 跑 JSX（pymiere）
+- `adobe_pr_action { action?, params?, steps?, python?, timeoutMs? }` — **PR 高层动作 / 多步链**（8 个：建序列/铺素材/标记/节拍点/自动卡点剪切/转场/导出/序列信息）
+- `adobe_replicate { action: 'analyze'|'rebuild'|'save'|'list', video?, profile?, profilePath?, clipsDir?, compName?, width?, height?, fps?, duration?, texts?, flashes?, grade?, vibrance?, templateId?, outDir? }` — **手法复刻**：analyze=把视频反推成手法档案；rebuild=按档案在 AE 里 1:1 搭出合成；save=把档案存成可复用模板；list=列已有模板
 - `adobe_run { app: 'ae'|'ps'|'pr', code, timeoutMs?, quit? }` — 通用入口
 
 示例（AI 直接调用）：
@@ -118,7 +156,7 @@ node cli.mjs ps-script D:\work\hello.jsx
 node cli.mjs ae-render D:\work\a.aep --comp Main --output D:\out\main.mp4
 node cli.mjs run pr D:\work\hello.jsx
 
-node cli.mjs actions                                  # 列 26 个动作与参数
+node cli.mjs actions                                  # 列 42 个动作与参数
 node cli.mjs action comp.create --params '{"name":"T","width":1920,"height":1080}'
 node cli.mjs action --steps @chain.json --project D:\work\a.aep --save
 node cli.mjs inspect --project D:\work\a.aep --comp Main --depth 3
@@ -130,7 +168,9 @@ node cli.mjs action prop.ease --params @p.json --dry-run   # 只校验，不启�
 node selftest.mjs                                  # 文件完整性 + 工具形状 + 应用检测
 node selftest.mjs --deep                           # 额外 stat 各 exe
 node selftest.mjs --run ps                         # 真跑一次（会启动 Photoshop）
-node verify-actions.mjs                            # 动作库静态自检（189 项，不需要 AE 在跑）
+node verify-actions.mjs                            # AE 动作库静态自检（274 项，不需要 AE 在跑）
+node verify-pr-actions.mjs                         # PR 动作库静态自检（90 项）
+node verify-replicate.mjs                          # 复刻引擎静态自检（26 项）
 node verify-client.mjs                             # 客户端入口冒烟（假 window 真跑 client.js）
 ```
 
@@ -172,13 +212,19 @@ dsh-adobe-plugin/
 ├─ icon.svg
 ├─ lib/core.js             # 全部宿主逻辑（检测/执行/动作/检查/渲染/工具定义）
 ├─ lib/actions.js          # 动作注册表 + 参数校验 + 脚本体组装 + ExtendScript 助手
-├─ lib/actions/*.jsx       # 26 个动作模板（可直接编辑，按 mtime 热读）
+├─ lib/actions/*.jsx       # 42 个 AE 动作模板（可直接编辑，按 mtime 热读）
+├─ lib/pr-actions.js       # PR 动作注册表 + 校验 + 脚本体组装
+├─ lib/pr-actions/*.jsx    # 8 个 PR 动作模板（pymiere 内执行）
+├─ lib/replicate.js        # 复刻引擎（analyze/rebuild/save/list）
+├─ scripts/replicate-analyze.py  # 复刻分析器（ffmpeg+numpy：卡点/节拍/色弧/闪光/镜头表）
 ├─ lib/inspect.jsx         # 结构只读检查脚本
 ├─ scripts/ps-runner.ps1   # PS COM 执行器
 ├─ scripts/pr-runner.py    # PR pymiere 执行器
 ├─ cli.mjs                 # 命令行入口
 ├─ selftest.mjs            # 自检（环境/工具形状）
-├─ verify-actions.mjs      # 动作库静态自检（189 项）
+├─ verify-actions.mjs      # AE 动作库静态自检（274 项）
+├─ verify-pr-actions.mjs   # PR 动作库静态自检（90 项）
+├─ verify-replicate.mjs    # 复刻引擎静态自检（26 项）
 ├─ verify-client.mjs       # 客户端入口冒烟（不依赖浏览器）
 ├─ examples/               # 可跑示例（造工程 / 多步链 / 另存 / 读回）
 └─ locale/{zh,en}.json     # 面板文案

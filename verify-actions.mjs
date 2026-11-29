@@ -20,7 +20,7 @@ function parses(code) {
 }
 
 // 1. 清单完整性
-ok('动作数 = 26', ACTIONS.length === 26, `实际 ${ACTIONS.length}`);
+ok('动作数 = 42', ACTIONS.length === 42, `实际 ${ACTIONS.length}`);
 for (const a of ACTIONS) {
   const f = path.join(ACTION_DIR, a.file);
   ok(`模板存在 ${a.name}`, fs.existsSync(f), f);
@@ -57,6 +57,22 @@ const sampleParams = {
   'mask.create': { all: true, mask: 'rect' },
   'audio.keys': { all: true },
   'camera.rig': {},
+  'text.style': { all: true, preset: 'title' },
+  'text.karaoke': { all: true, highlight: [255, 220, 60] },
+  'text.caption': { captions: [{ text: 'hi', t: 0, dur: 1 }] },
+  'layer.strobe': { all: true, mode: 'flicker', intervalFrames: 2 },
+  'transition.flash': { times: [1, 2], color: [255, 255, 255] },
+  'transform.motion': { all: true, mode: 'punchIn', scaleTo: 118 },
+  'beat.sync': { all: true, times: [0.5, 1.2], mode: 'scale' },
+  'color.grade': { all: true, brightness: 5, contrast: 10, saturation: 20 },
+  'keying.chroma': { all: true, keyColor: [0, 1, 0], tolerance: 0.1 },
+  'keying.luma': { all: true, keyLuma: 0, tolerance: 0.15 },
+  'matte.track': { all: true, matte: 'matte', mode: 'alpha' },
+  'pip.layout': { all: true, scale: 40, corner: 'br' },
+  'grade.filmic': { all: true, exposure: 0.2, vibrance: 15 },
+  'smooth.retime': { all: true, speed: 50, mode: 'pixelmotion' },
+  'keyframe.shape': { all: true, props: ['position'], mode: 'smooth' },
+  'fx.glow': { all: true, threshold: 60, radius: 20, intensity: 1.2 },
 };
 for (const a of ACTIONS) {
   const p = sampleParams[a.name];
@@ -92,13 +108,14 @@ ok('inspect 是只读（不含赋值型写操作）', !/\.(addComp|precompose|ad
 const names = toolDefinitions.map((t) => t.name);
 ok('工具含 adobe_ae_action', names.includes('adobe_ae_action'));
 ok('工具含 adobe_ae_inspect', names.includes('adobe_ae_inspect'));
-ok('工具数 = 8', toolDefinitions.length === 8, `实际 ${toolDefinitions.length} ${names.join(',')}`);
+ok('工具含 adobe_replicate', names.includes('adobe_replicate'));
+ok('工具数 = 10', toolDefinitions.length === 10, `实际 ${toolDefinitions.length} ${names.join(',')}`);
 for (const t of toolDefinitions) {
   ok(`${t.name} schema 有类型`, t.parameters && t.parameters.type === 'object');
   ok(`${t.name} output 是 string schema`, t.output && t.output.schema && t.output.schema.type === 'string');
 }
 const act = toolDefinitions.find((t) => t.name === 'adobe_ae_action');
-ok('adobe_ae_action 的 name 是 enum', !!act.parameters.properties.name.enum && act.parameters.properties.name.enum.length === 26);
+ok('adobe_ae_action 的 name 是 enum', !!act.parameters.properties.name.enum && act.parameters.properties.name.enum.length === 42);
 
 // 8. getAction/listActions 行为
 ok('listActions 返回同样条数', listActions().length === ACTIONS.length);
