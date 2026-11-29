@@ -1,6 +1,6 @@
 /* Client half of @local/adobe.
  *
- * 在 DSH web 里给 Adobe 操控面板：状态探测 / AE 脚本 / PS 脚本 / PR 脚本 / AE 渲染 / 设置。
+ * 在 DSH web 里给 Adobe 操控面板：状态探测 / AE 脚本 / 动作库 / PS 脚本 / PR 脚本 / AE 渲染 / 设置。
  * 与宿主半 index.js 的 /adobe/api/* 同源通信（POST 带 X-Adobe: 1 头）。
  */
 window.__ModuleLoader__.load({
@@ -19,6 +19,15 @@ window.__ModuleLoader__.load({
       'Adobe 操控': 'Adobe Control',
       '状态': 'Status',
       'AE 脚本': 'AE Script',
+      '动作库': 'Action Library',
+      '执行': 'Run',
+      '执行中…': 'Running…',
+      '执行完成': 'Done',
+      '填充示例参数': 'Fill sample params',
+      '执行后保存工程': 'Save project after run',
+      '只校验（不启动 AE）': 'Validate only (no AE)',
+      '单动作 / 多步链': 'Single action / chain',
+      '结果': 'Result',
       'PS 脚本': 'PS Script',
       'PR 脚本': 'PR Script',
       'AE 渲染': 'AE Render',
@@ -222,6 +231,119 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function ActionsTab() {
+      const [list, setList] = useState([]);
+      const [name, setName] = useState('');
+      const [params, setParams] = useState('{}');
+      const [project, setProject] = useState('');
+      const [saveOn, setSaveOn] = useState(false);
+      const [dryRun, setDryRun] = useState(false);
+      const [steps, setSteps] = useState('');
+      const [busy, setBusy] = useState(false);
+      const [out, setOut] = useState(null);
+      const [msg, setMsg] = useState(null);
+
+      useEffect(() => {
+        (async () => {
+          try {
+            const d = await api('ae/actions');
+            if (d && d.ok) { setList(d.actions || []); if (d.actions && d.actions[0]) setName(d.actions[0].name); }
+            else setMsg({ kind: 'err', text: (d && d.error) || '动作列表加载失败' });
+          } catch (e) { setMsg({ kind: 'err', text: String((e && e.message) || e) }); }
+        })();
+      }, []);
+
+      const cur = list.find((a) => a.name === name) || null;
+
+      function fillSample() {
+        if (!cur) return;
+        const p = {};
+        const meta = cur.params || {};
+        Object.keys(meta).forEach((k) => {
+          const t = String(meta[k] || '');
+          p[k] = /bool/i.test(t) ? false : (/array|\[/i.test(t) ? [] : (/num/i.test(t) ? 0 : ''));
+        });
+        (cur.required || []).forEach((k) => { if (p[k] === '') p[k] = (k === 'comp' ? 'Scene' : k + '_1'); });
+        setParams(JSON.stringify(p, null, 2));
+      }
+
+      const run = useCallback(async () => {
+        setBusy(true); setMsg(null); setOut(null);
+        try {
+          let body;
+          if (steps.trim()) {
+            let arr;
+            try { arr = JSON.parse(steps); } catch (e) { throw new Error('steps JSON 解析失败：' + e.message); }
+            body = { steps: arr };
+          } else {
+            let p = {};
+            if (params.trim()) { try { p = JSON.parse(params); } catch (e) { throw new Error('params JSON 解析失败：' + e.message); } }
+            if (!name) throw new Error('先选一个动作');
+            body = { name: name, params: p };
+          }
+          if (project.trim()) body.project = project.trim();
+          if (saveOn) body.save = true;
+          if (dryRun) body.dryRun = true;
+          const d = await api('ae/action', { method: 'POST', body: JSON.stringify(body) });
+          setOut(d);
+          const failed = d && typeof d.failedSteps === 'number' && d.failedSteps > 0;
+          setMsg({ kind: (d && d.ok) ? 'ok' : 'err', text: (d && d.ok) ? '执行完成' : ((d && d.error) || (failed ? ('有 ' + d.failedSteps + ' 步失败') : '执行失败')) });
+        } catch (e) { setMsg({ kind: 'err', text: String((e && e.message) || e) }); }
+        finally { setBusy(false); }
+      }, [name, params, project, saveOn, dryRun, steps]);
+
+      const paramRows = cur ? Object.keys(cur.params || {}) : [];
+      const reqSet = {};
+      if (cur) (cur.required || []).forEach((k) => { reqSet[k] = true; });
+
+      return h('div', null,
+        h('p', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '0 0 8px' } },
+          '高层动作：不用写 ExtendScript。除 comp.create 外都要给 comp（名或 id）并用 layers:[…] 或 all:true 指定范围；steps 非空时按多步链执行（一次 AE 启动跑完，有失败则不落盘）。'),
+        h('div', { style: card },
+          h('p', { style: cardTitle }, '单动作 / 多步链'),
+          h('div', { style: row },
+            h('select', { style: Object.assign({}, input, { width: 220 }), value: name, onChange: (e) => setName(e.target.value), disabled: !!steps.trim() },
+              list.map((a) => h('option', { key: a.name, value: a.name }, a.name))
+            ),
+            h('button', { style: btn, onClick: fillSample, disabled: !cur || !!steps.trim() }, '填充示例参数'),
+            cur ? h('span', { style: sub }, cur.summary || '') : null
+          ),
+          cur && paramRows.length ? h('div', { style: { marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: '2px 14px', fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
+            paramRows.map((k) => h('span', { key: k }, h('b', { style: { color: reqSet[k] ? '#dc2626' : 'inherit' } }, k), ' : ' + String(cur.params[k])))
+          ) : null,
+          h('div', { style: { marginTop: 8 } },
+            h('label', { style: lbl }, 'params（JSON）'),
+            h('textarea', { style: Object.assign({}, mono, { minHeight: 110, resize: 'vertical' }), value: params, onChange: (e) => setParams(e.target.value), disabled: !!steps.trim() })
+          ),
+          h('div', { style: { marginTop: 8 } },
+            h('label', { style: lbl }, 'steps（JSON 数组，填了就按链跑，忽略上面的单动作）'),
+            h('textarea', { style: Object.assign({}, mono, { minHeight: 80, resize: 'vertical' }), value: steps, onChange: (e) => setSteps(e.target.value), placeholder: '[{"name":"marker.add","params":{"comp":"Scene","times":[1],"comment":"x"}}]' })
+          ),
+          h('div', { style: Object.assign({}, row, { marginTop: 8 }) },
+            h('div', { style: { flex: '1 1 320px' } },
+              h('label', { style: lbl }, '工程文件 .aep（可选：先打开它）'),
+              h('input', { style: mono, value: project, onChange: (e) => setProject(e.target.value), placeholder: 'D:/work/a.aep' })
+            ),
+            h('label', { style: Object.assign({}, sub, { display: 'flex', alignItems: 'center', gap: 6 }) },
+              h('input', { type: 'checkbox', checked: saveOn, onChange: (e) => setSaveOn(e.target.checked) }), '执行后保存工程'
+            ),
+            h('label', { style: Object.assign({}, sub, { display: 'flex', alignItems: 'center', gap: 6 }) },
+              h('input', { type: 'checkbox', checked: dryRun, onChange: (e) => setDryRun(e.target.checked) }), '只校验（不启动 AE）'
+            ),
+            h('button', { style: btnPrimary, disabled: busy, onClick: run }, busy ? '执行中…' : '执行')
+          )
+        ),
+        h(MsgBanner, { m: msg }),
+        out ? h('div', { style: card },
+          h('p', { style: cardTitle }, '结果'),
+          out.project ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', marginBottom: 6 } },
+            'opened: ' + (out.project.opened || '—') + '   saved: ' + (out.project.saved || '—') + (out.project.saveSkipped ? ('   ⚠ ' + out.project.saveSkipped) : '')
+          ) : null,
+          h('pre', { style: pre }, JSON.stringify(out, null, 2))
+        ) : null
+      );
+    }
+
     function SettingsTab() {
       const [st, setSt] = useState(null);
       const [busy, setBusy] = useState(false);
@@ -235,6 +357,7 @@ window.__ModuleLoader__.load({
     const TABS = [
       ['status', '状态'],
       ['ae', 'AE 脚本'],
+      ['actions', '动作库'],
       ['ps', 'PS 脚本'],
       ['pr', 'PR 脚本'],
       ['render', 'AE 渲染'],
@@ -258,6 +381,7 @@ window.__ModuleLoader__.load({
         h('div', { style: { marginTop: 12 } },
           tab === 'status' ? h(StatusTab) :
           tab === 'ae' ? h(ScriptTab, { app: 'ae', title: 'AE 脚本', hint: 'AE 脚本：在 After Effects 中以无界面方式一次性执行 ExtendScript(JSX)。代码体作为函数体，用 return 返回结果。', sample: AE_SAMPLE }) :
+          tab === 'actions' ? h(ActionsTab) :
           tab === 'ps' ? h(ScriptTab, { app: 'ps', title: 'PS 脚本', hint: 'PS 脚本：在 Photoshop 中通过 COM(DoJavaScript) 执行 ExtendScript(JSX)，返回最后一个表达式结果。', sample: PS_SAMPLE }) :
           tab === 'pr' ? h(ScriptTab, { app: 'pr', title: 'PR 脚本', hint: 'PR 脚本：在 Premiere Pro 中通过 pymiere 执行 ExtendScript(JSX)。需要 pymiere 已安装并 PR 正在运行。', sample: PR_SAMPLE }) :
           tab === 'render' ? h(RenderTab) :

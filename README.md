@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-宿主半注册 8 个工具（含 AE 高层动作库与结构检查）+ `/adobe/api/*` 路由，客户端半提供侧边栏面板（状态 / AE 脚本 / PS 脚本 / PR 脚本 / AE 渲染 / 设置）。
+宿主半注册 8 个工具（含 AE 高层动作库与结构检查）+ `/adobe/api/*` 路由，客户端半提供侧边栏面板（状态 / AE 脚本 / **动作库** / PS 脚本 / PR 脚本 / AE 渲染 / 设置）。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -18,9 +18,9 @@
 | **失败回滚（undo group）** | ✅ | — | — | `app.beginUndoGroup`/`endUndoGroup` + 失败尽力 `app.undo()`，回报 `undone` |
 | 后台渲染出片 | ✅ | — | — | `aerender.exe` 全参数（comp/output/帧范围/模板/续渲） |
 | 应用检测 + 版本 | ✅ | ✅ | ✅ | 扫描安装目录，正则识别 `20xx` 版本 |
-| 面板交互 | ✅ | ✅ | ✅ | client.js 侧边栏面板（6 个 tab） |
+| 面板交互 | ✅ | ✅ | ✅ | client.js 侧边栏面板（7 个 tab，含动作库） |
 | 命令行驱动 | ✅ | ✅ | ✅ | `node cli.mjs ...` |
-| 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` |
+| 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-client.mjs` |
 
 ### AE 高层动作（14 个，`adobe_ae_action` / `node cli.mjs actions`）
 
@@ -119,6 +119,7 @@ node selftest.mjs                                  # 文件完整性 + 工具形
 node selftest.mjs --deep                           # 额外 stat 各 exe
 node selftest.mjs --run ps                         # 真跑一次（会启动 Photoshop）
 node verify-actions.mjs                            # 动作库静态自检（129 项，不需要 AE 在跑）
+node verify-client.mjs                             # 客户端入口冒烟（假 window 真跑 client.js）
 ```
 
 ## 五、ExtendScript 注意事项
@@ -166,6 +167,7 @@ dsh-adobe-plugin/
 ├─ cli.mjs                 # 命令行入口
 ├─ selftest.mjs            # 自检（环境/工具形状）
 ├─ verify-actions.mjs      # 动作库静态自检（129 项）
+├─ verify-client.mjs       # 客户端入口冒烟（不依赖浏览器）
 ├─ examples/               # 可跑示例（造工程 / 多步链 / 另存 / 读回）
 └─ locale/{zh,en}.json     # 面板文案
 ```
