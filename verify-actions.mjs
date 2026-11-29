@@ -1,5 +1,5 @@
 // verify-actions.mjs —— 动作库静态自测（不需要 AE 在跑）
-// 判据：①14 个动作齐 ②每个模板能拼成可解析的 ES3 脚本体 ③参数预检能挡住错误 ④inspect 与 undo 包装同样可解析
+// 判据：①26 个动作齐 ②每个模板能拼成可解析的 ES3 脚本体 ③参数预检能挡住错误 ④inspect 与 undo 包装同样可解析
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,7 @@ function parses(code) {
 }
 
 // 1. 清单完整性
-ok('动作数 = 14', ACTIONS.length === 14, `实际 ${ACTIONS.length}`);
+ok('动作数 = 26', ACTIONS.length === 26, `实际 ${ACTIONS.length}`);
 for (const a of ACTIONS) {
   const f = path.join(ACTION_DIR, a.file);
   ok(`模板存在 ${a.name}`, fs.existsSync(f), f);
@@ -45,6 +45,18 @@ const sampleParams = {
   'text.batch': { all: true, find: 'a', replace: 'b' },
   'render.queue': { comp: 'x' },
   'marker.add': { comp: 'x', times: [1, 2], comment: 'm' },
+  'ease.preset': { all: true, preset: 'smooth' },
+  'expression.library': { all: true, preset: 'wiggle' },
+  'ease.curve': { all: true, curve: 'back' },
+  'shape.create': { shape: 'rect' },
+  'shape.trimpath': { all: true },
+  'layer.array': { all: true, count: 3 },
+  'text.animator': { all: true, preset: 'fadeIn' },
+  'data.driven': { rows: [{ text: 'a' }] },
+  'null.control': {},
+  'mask.create': { all: true, mask: 'rect' },
+  'audio.keys': { all: true },
+  'camera.rig': {},
 };
 for (const a of ACTIONS) {
   const p = sampleParams[a.name];
@@ -86,7 +98,7 @@ for (const t of toolDefinitions) {
   ok(`${t.name} output 是 string schema`, t.output && t.output.schema && t.output.schema.type === 'string');
 }
 const act = toolDefinitions.find((t) => t.name === 'adobe_ae_action');
-ok('adobe_ae_action 的 name 是 enum', !!act.parameters.properties.name.enum && act.parameters.properties.name.enum.length === 14);
+ok('adobe_ae_action 的 name 是 enum', !!act.parameters.properties.name.enum && act.parameters.properties.name.enum.length === 26);
 
 // 8. getAction/listActions 行为
 ok('listActions 返回同样条数', listActions().length === ACTIONS.length);

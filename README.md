@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | 执行任意 ExtendScript | ✅ | ✅ | ✅ | AE: `AfterFX.exe -noui -r`；PS: COM `Photoshop.Application.DoJavaScript`；PR: pymiere CEP 桥 |
 | 返回值/结果回传 | ✅ | ✅ | ✅ | ExtendScript `File` 写 UTF-8 JSON 信封 / DoJavaScript 返回串 |
-| **高层动作库（14 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
+| **高层动作库（26 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
 | **多动作串联（一次 AE 启动跑完整链）** | ✅ | — | — | `steps:[{name,params}]`，每步独立 try + 遇错即停开关 |
 | **打开/保存真实工程（.aep）** | ✅ | — | — | 执行前 `app.open(File)`、成功后 `app.project.save(File)`，回报 `project.opened/saved` |
 | **结构只读检查（合成/层/关键帧/效果）** | ✅ | — | — | `lib/inspect.jsx`，depth 1/2/3，可直接喂给 AI 当上下文 |
@@ -22,7 +22,7 @@
 | 命令行驱动 | ✅ | ✅ | ✅ | `node cli.mjs ...` |
 | 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-client.mjs` |
 
-### AE 高层动作（14 个，`adobe_ae_action` / `node cli.mjs actions`）
+### AE 高层动作（26 个，`adobe_ae_action` / `node cli.mjs actions`）
 
 | 动作 | 作用 | 关键参数 |
 |---|---|---|
@@ -40,6 +40,18 @@
 | `text.batch` | 批量改文本 | items[{layer,text}] 或 text/find+replace |
 | `render.queue` | 加入渲染队列 | outputPath、template、renderNow |
 | `marker.add` | 批量加标记 | times 或 markers[{time,comment}] |
+| `ease.preset` | 缓动预设（linear/smooth/snappy/easein/easeout/softin/softout/smoothsoft/hold） | props、preset、influence |
+| `expression.library` | 表达式预设库（wiggle/loopOut/follow/autoorient/bounceIn 等） | props、preset、options、target |
+| `ease.curve` | 关键帧过冲缓动（sine/expo/back/elastic/bounce） | props、curve、overshoot |
+| `shape.create` | 形状图层（矩形/椭圆/星形/多边形，填充描边） | shape、size、position、fill、strokeWidth |
+| `shape.trimpath` | 描边生长动画（Trim Paths 0→100） | from、to、start、end、reverse |
+| `layer.array` | 阵列复制（直线/网格/圆形，可朝外） | count、layout、dx、dy、cols、radius |
+| `text.animator` | 文字逐字入场（typewriter/fadeIn/scalePop/slideUp） | preset、start、end、smoothness |
+| `data.driven` | 数据驱动批量文字层（rows+template） | rows、template、spacing |
+| `null.control` | 空对象控制器（新建 null + 父子绑定） | name、position、threeD |
+| `mask.create` | 批量蒙版（矩形/椭圆/路径，羽化/不透明度/模式） | mask、rect、points、feather、opacity |
+| `audio.keys` | 音频振幅转关键帧（Convert Audio to Keyframes，需 GUI） | name、targetLayers、targetProp、scale |
+| `camera.rig` | 3D 相机 + 空对象控制架（自动 lookAt） | zoom、position、target、controller |
 
 除 `comp.create` 外都要给 `comp`（名或 id），并用 `layers:[...]` 或 `all:true` 指定作用范围 —— **无界面模式没有选中图层，不会替你猜**。参数不全时宿主侧预检直接拒（几十毫秒），不会白等 AE 冷启动。`dryRun:true` 只校验不启动。
 
@@ -106,7 +118,7 @@ node cli.mjs ps-script D:\work\hello.jsx
 node cli.mjs ae-render D:\work\a.aep --comp Main --output D:\out\main.mp4
 node cli.mjs run pr D:\work\hello.jsx
 
-node cli.mjs actions                                  # 列 14 个动作与参数
+node cli.mjs actions                                  # 列 26 个动作与参数
 node cli.mjs action comp.create --params '{"name":"T","width":1920,"height":1080}'
 node cli.mjs action --steps @chain.json --project D:\work\a.aep --save
 node cli.mjs inspect --project D:\work\a.aep --comp Main --depth 3
@@ -118,7 +130,7 @@ node cli.mjs action prop.ease --params @p.json --dry-run   # 只校验，不启�
 node selftest.mjs                                  # 文件完整性 + 工具形状 + 应用检测
 node selftest.mjs --deep                           # 额外 stat 各 exe
 node selftest.mjs --run ps                         # 真跑一次（会启动 Photoshop）
-node verify-actions.mjs                            # 动作库静态自检（129 项，不需要 AE 在跑）
+node verify-actions.mjs                            # 动作库静态自检（189 项，不需要 AE 在跑）
 node verify-client.mjs                             # 客户端入口冒烟（假 window 真跑 client.js）
 ```
 
@@ -160,13 +172,13 @@ dsh-adobe-plugin/
 ├─ icon.svg
 ├─ lib/core.js             # 全部宿主逻辑（检测/执行/动作/检查/渲染/工具定义）
 ├─ lib/actions.js          # 动作注册表 + 参数校验 + 脚本体组装 + ExtendScript 助手
-├─ lib/actions/*.jsx       # 14 个动作模板（可直接编辑，按 mtime 热读）
+├─ lib/actions/*.jsx       # 26 个动作模板（可直接编辑，按 mtime 热读）
 ├─ lib/inspect.jsx         # 结构只读检查脚本
 ├─ scripts/ps-runner.ps1   # PS COM 执行器
 ├─ scripts/pr-runner.py    # PR pymiere 执行器
 ├─ cli.mjs                 # 命令行入口
 ├─ selftest.mjs            # 自检（环境/工具形状）
-├─ verify-actions.mjs      # 动作库静态自检（129 项）
+├─ verify-actions.mjs      # 动作库静态自检（189 项）
 ├─ verify-client.mjs       # 客户端入口冒烟（不依赖浏览器）
 ├─ examples/               # 可跑示例（造工程 / 多步链 / 另存 / 读回）
 └─ locale/{zh,en}.json     # 面板文案
@@ -185,3 +197,4 @@ dsh-adobe-plugin/
 - PR 依赖 CEP 桥，pymiere 与 PR 版本需匹配；PR 升级后若桥失效，重跑 `pymiere.install()`。
 - 本插件的检测以「本机安装目录」为准；无 Adobe 的机器上 `adobe_status` 会返回各 app `found:false`，属正常。
 - AE 的 C++ 效果插件（AE SDK）不在本插件范围内：本机没有 AE SDK 头文件，且那属于编译期 SDK 工程，不是脚本层能覆盖的能力。
+- **`audio.keys` 需 GUI**：Convert Audio to Keyframes 是菜单命令，无界面 `-noui` 模式下 `app.findMenuCommandId` 返回 0、无法执行；请在 AE 图形界面里跑，或改用表达式/手动打关键帧。

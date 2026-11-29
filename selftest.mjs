@@ -53,7 +53,7 @@ async function main() {
     check('动作数 = 14', list.length === 14, list.length);
     check('助手函数已内置', act.HELPERS.includes('__targetComp') && act.HELPERS.includes('__pickLayers'));
     const missingTpl = act.ACTIONS.filter((a) => !fs.existsSync(path.join(act.ACTION_DIR, a.file)));
-    check('14 个模板文件齐全', missingTpl.length === 0, missingTpl.map((a) => a.file).join(','));
+    check('26 个模板文件齐全', missingTpl.length === 0, missingTpl.map((a) => a.file).join(','));
     const probe = act.buildActionCode('comp.create', { name: 'selftest' });
     check('buildActionCode 可组装', probe.length > 500 && probe.includes('__P'));
     check('validateAction 拦未知动作', act.validateAction('nope', {}).ok === false);

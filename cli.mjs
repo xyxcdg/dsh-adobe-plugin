@@ -8,7 +8,7 @@
  *   node cli.mjs pr-script <file.jsx> [--timeout ms]
  *   node cli.mjs ae-render <project.aep> [--comp name] [--output path] [--start n] [--end n] [--step n]
  *   node cli.mjs run <ae|ps|pr> <file.jsx> [--quit] [--timeout ms]
- *   node cli.mjs actions                      # 列出 14 个高层动作及参数
+ *   node cli.mjs actions                      # 列出 26 个高层动作及参数
  *   node cli.mjs action <name> [--params '<json>'] [--dry-run] [--no-undo] [--quit] [--timeout ms]
  *   node cli.mjs inspect [--comp name] [--depth 1|2|3] [--max-layers n] [--no-keys] [--timeout ms]
  *   node cli.mjs tools                        # 打印已注册的工具清单

@@ -1,9 +1,9 @@
 {
   "name": "@local/adobe",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "Drive Adobe After Effects / Photoshop / Premiere Pro from DSH (AI-controlled ExtendScript + COM + pymiere), with a 14-action AE action library, multi-step chains, project open/save and read-only structural inspection.",
+  "description": "Drive Adobe After Effects / Photoshop / Premiere Pro from DSH (AI-controlled ExtendScript + COM + pymiere), with a 26-action AE action library, multi-step chains, project open/save and read-only structural inspection.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
