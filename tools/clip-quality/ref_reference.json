@@ -1,0 +1,48 @@
+{
+  "label": "参考_这世界不存在真正的和平_1080p.mp4",
+  "source": "C:\\Users\\33848\\Videos\\素材\\参考_这世界不存在真正的和平_BV1KYHVz9EY7\\参考_这世界不存在真正的和平_1080p.mp4",
+  "media": {
+    "duration": 72.307,
+    "fps": 30.0,
+    "width": 852,
+    "height": 480,
+    "hasAudio": true
+  },
+  "cpm": {
+    "0.10": 328.6,
+    "0.20": 181.7,
+    "0.30": 110.4,
+    "0.40": 79.7
+  },
+  "n_cuts": 219,
+  "intervals": {
+    "median": 0.234,
+    "mean": 0.329,
+    "min": 0.033,
+    "max": 2.833,
+    "p10": 0.033,
+    "p90": 0.703
+  },
+  "strobe": {
+    "count": 56,
+    "ratio": 0.255
+  },
+  "technique": {
+    "paceLabel": "快",
+    "densityPerMin": 181.7,
+    "editStyle": [
+      "频闪快切",
+      "短镜堆叠",
+      "白闪转场"
+    ],
+    "energyShape": "build-rise-peak-settle",
+    "colorMood": "白→紫→红",
+    "recommendCutEvery": 0.234
+  },
+  "bpm": 215.3,
+  "beatAlign": {
+    "hitRatio": 0.566,
+    "toleranceSec": 0.08,
+    "periodSec": 0.279
+  }
+}

@@ -17,6 +17,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   adobeStatus,
   aeRun,
@@ -146,6 +148,22 @@ async function main() {
     case 'tools': {
       return { ok: true, count: toolDefinitions.length, tools: toolDefinitions.map((t) => ({ name: t.name, description: t.description })) };
     }
+    case 'clip-quality': {
+      const video = pos[0];
+      if (!video) throw new Error('用法: node cli.mjs clip-quality <video.mp4> [--audio-json f] [--wav f] [--max sec] [--ref f] [--out f] [--python exe]');
+      const __dir = path.dirname(fileURLToPath(import.meta.url));
+      const runner = path.join(__dir, 'tools', 'clip-quality', 'run.mjs');
+      const args = [runner, video];
+      if (typeof opt['audio-json'] === 'string') args.push('--audio-json', opt['audio-json']);
+      if (typeof opt.wav === 'string') args.push('--wav', opt.wav);
+      if (opt.max != null) args.push('--max', String(opt.max));
+      if (typeof opt.ref === 'string') args.push('--ref', opt.ref);
+      if (typeof opt.out === 'string') args.push('--out', opt.out);
+      if (typeof opt.python === 'string') args.push('--python', opt.python);
+      const r = spawnSync(process.execPath, args, { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
+      if (r.status !== 0) throw new Error('clip-quality 失败: ' + ((r.stderr || '') + (r.stdout || '')).slice(-1600));
+      try { return JSON.parse(r.stdout); } catch { return { ok: true, raw: r.stdout }; }
+    }
     case undefined:
     case '-h':
     case '--help':
@@ -161,6 +179,7 @@ async function main() {
           "node cli.mjs actions",
           "node cli.mjs action <name> [--params '<json>'|--params @file.json] [--dry-run] [--no-undo] [--quit] [--timeout ms]",
           'node cli.mjs inspect [--comp name] [--depth 1|2|3] [--max-layers n] [--no-keys] [--timeout ms]',
+          'node cli.mjs clip-quality <video.mp4> [--audio-json f] [--wav f] [--max sec] [--ref f] [--out f] [--python exe]',
           'node cli.mjs tools',
         ],
       };

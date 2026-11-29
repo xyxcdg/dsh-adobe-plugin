@@ -244,3 +244,49 @@ dsh-adobe-plugin/
 - 本插件的检测以「本机安装目录」为准；无 Adobe 的机器上 `adobe_status` 会返回各 app `found:false`，属正常。
 - AE 的 C++ 效果插件（AE SDK）不在本插件范围内：本机没有 AE SDK 头文件，且那属于编译期 SDK 工程，不是脚本层能覆盖的能力。
 - **`audio.keys` 需 GUI**：Convert Audio to Keyframes 是菜单命令，无界面 `-noui` 模式下 `app.findMenuCommandId` 返回 0、无法执行；请在 AE 图形界面里跑，或改用表达式/手动打关键帧。
+
+## 十、剪辑质量量尺（clip-quality）
+
+一把**可测量、可对比、可回归**的剪辑质检尺。回答「这条片子剪得好不好、跟大佬差在哪」，不靠肉眼印象。
+
+```bash
+# 一体入口（测量 + 打分）
+node cli.mjs clip-quality <video.mp4> \
+  [--audio-json audio_analysis.json] [--wav song.wav] \
+  [--max 秒] [--ref ref_reference.json] [--out result.json] [--python py.exe]
+
+# 也可直接跑（不走插件）
+python tools/clip-quality/clip_quality.py <video.mp4> [max_sec] [audio_json] [wav] [out_json]
+python tools/clip-quality/score.py <report.json> [ref_reference.json]
+```
+
+### 量什么（四层 + 依据）
+
+| 维度 | 原始量 | 依据 / 限制 |
+|---|---|---|
+| 卡点 | 切点对齐拍网格的命中率(50/100ms) + 中位偏差 + **chance 基线** | 必须按**半拍网格**比（整拍会把上限压到 ~50%）；必须同时报随机命中率，否则密集切点下的命中率没意义 |
+| 密度 | cpm（cut per minute）@ 0.10 / 0.20 / 0.30 / 0.40 多个帧差阈值 | 唯一**可与参考片直接比**的轴（两边同一套阈值计数）；单阈值会严重误判 |
+| 运镜 | Farneback 中位光流的 `pan_jitter`（二阶/一阶差分比） | 只能**相对另一条片**比较：无 homography 分不开相机运动与主体运动 |
+| 调色 | 平均亮度/对比/饱和、暗部比例、暖冷偏置 | 必须**先扣黑边**（2.39 画幅在 1080p 里有 25% 黑边，不扣会把 crushed_black 虚报 5 倍） |
+| 情绪弧 | 切点密度随时间分布、峰值位置 `peak_at_frac`、音画相关 | `peak_at_frac` 只对「先抑后爆」题材成立 |
+
+### 四个必须知道的坑（已写进代码注释）
+
+1. **偏移**：`audio_analysis.json.beat_times` 常在整首歌时间轴，成片只是片段 → 用 RMS 包络互相关实测偏移（本机 v2 实测 163.98s = `EX_START 164.0`）。
+2. **黑边**：先探测并裁掉上下黑边再算亮度/暗部，否则暗部比例被黑边灌水。
+3. **光流混流**：`motion` 混了相机运动与主体运动，`jitter` 只做相对比较。
+4. **宏观去相关**：细尺度切点跟拍网格，但宏观画面能流与音频能量是解耦的（本机实测 `corr_motion_audio≈0.08`），这是真实发现，不是 bug。
+
+### rubric_v1 权重
+
+`beat_lock 0.25 · density_vs_ref 0.20 · camera 0.15 · grading 0.20 · emotion 0.20` → `overall`。仅 `density_vs_ref` 与参考片是同口径可比，其余为绝对档位（透明边界）。
+
+### 本机实测基线（v2 成片 76s）
+
+- **卡点 100**：半拍网格 `th0.20` 命中 80% vs 随机 36%（2.2×），中位偏差 **12.0ms ≈ 0.4 帧** → 强锁。
+- **密度 78**：cpm 逐阈值与参考片平均相对误差 22%（接近）。
+- **运镜 80**：`pan_jitter 3.08`（适度）。
+- **调色 81**：扣黑边后暗部 17.3%、饱和 0.236、对比 39 → 电影感。
+- **情绪 51**：峰值落在 **45%** 处，理想 ≈70% → 高潮偏早（真实改进点：把最密/最烈的段往后挪到 65~75%）。
+
+总分 **79/100**。参考片档案见 `tools/clip-quality/ref_reference.json`。
