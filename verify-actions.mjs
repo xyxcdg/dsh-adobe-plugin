@@ -1,5 +1,5 @@
 // verify-actions.mjs —— 动作库静态自测（不需要 AE 在跑）
-// 判据：①26 个动作齐 ②每个模板能拼成可解析的 ES3 脚本体 ③参数预检能挡住错误 ④inspect 与 undo 包装同样可解析
+// 判据：①42 个动作齐 ②每个模板能拼成可解析的 ES3 脚本体 ③参数预检能挡住错误 ④inspect、undo 包装与 P0-2 回读断言同样可解析
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,6 +81,13 @@ for (const a of ACTIONS) {
   ok(`${a.name} 脚本体可解析`, err === null, err);
 }
 
+// 2b. P0-2 回读断言接线（动作执行后再回读它改的东西，绿=真的变了）
+const wrapProbe = buildActionCode('comp.create', { name: 'W', width: 320, height: 180, duration: 1, frameRate: 24 });
+ok('P0-2: buildActionCode 产出 __wrapped 包裹', wrapProbe.includes('__wrapped'));
+ok('P0-2: buildActionCode 调用 __buildVerify 做回读', wrapProbe.includes('__buildVerify'));
+ok('P0-2: buildActionCode 返回带 verify 字段', /verify\s*:\s*__verify/.test(wrapProbe));
+ok('P0-2: 回读断言整体可解析', parses(wrapProbe) === null, parses(wrapProbe));
+
 // 3. 预检负例
 ok('未知动作被拒', validateAction('nope.action', {}).ok === false);
 ok('缺必需参数被拒', validateAction('prop.ease', { all: true }).ok === false);
@@ -109,7 +116,8 @@ const names = toolDefinitions.map((t) => t.name);
 ok('工具含 adobe_ae_action', names.includes('adobe_ae_action'));
 ok('工具含 adobe_ae_inspect', names.includes('adobe_ae_inspect'));
 ok('工具含 adobe_replicate', names.includes('adobe_replicate'));
-ok('工具数 = 10', toolDefinitions.length === 10, `实际 ${toolDefinitions.length} ${names.join(',')}`);
+ok('工具含 adobe_ae_qc', names.includes('adobe_ae_qc'));
+ok('工具数 = 14', toolDefinitions.length === 14, `实际 ${toolDefinitions.length} ${names.join(',')}`);
 for (const t of toolDefinitions) {
   ok(`${t.name} schema 有类型`, t.parameters && t.parameters.type === 'object');
   ok(`${t.name} output 是 string schema`, t.output && t.output.schema && t.output.schema.type === 'string');
@@ -133,6 +141,8 @@ ok('steps 保留每个动作名', chain.every((s) => stepsCode.includes(s.name))
 ok('steps 每步绑定 __P（模板统一用 __P 取参数）', /var __P = __P0;/.test(stepsCode) && /var __P = __P1;/.test(stepsCode));
 ok('steps 有独立 try 与停止开关', stepsCode.includes('__stop') && stepsCode.includes('catch (e1)'));
 ok('steps 返回 failed 计数', stepsCode.includes('failed:'));
+ok('P0-2: steps 每步产出独立回读断言', stepsCode.includes('__verify0') && stepsCode.includes('__verify1'));
+ok('P0-2: steps 每条结果带 verify 字段', /verify\s*:\s*__verify0/.test(stepsCode));
 ok('steps 空数组抛错', (() => { try { buildStepsCode([]); return false; } catch { return true; } })());
 ok('steps 未知动作带步号', (() => {
   try { buildStepsCode([{ name: 'comp.create', params: { name: 'a' } }, { name: 'nope', params: {} }]); return false; }
@@ -155,8 +165,20 @@ ok('wrapper 会 app.project.save', w.includes('app.project.save(new File(__save)
 ok('wrapper 报工程不存在', w.includes('工程文件不存在'));
 ok('wrapper 无 project 时 __proj=null（不进 open 分支）', buildFileWrapper('return 1;', 'C:/tmp/x.json', false, null, {}).includes('var __proj = null'));
 ok('wrapper 默认不保存', buildFileWrapper('return 1;', 'C:/tmp/x.json', false, null, { project: 'C:/p/a.aep' }).includes('var __save = null'));
-ok('wrapper 链有失败时跳过保存', w.includes('saveSkipped') && w.includes("typeof __out.result.failed === 'number'"));
+ok('wrapper 链有失败时跳过保存', w.includes('saveSkipped') && w.includes("typeof __res.failed === 'number'"));
 ok('wrapper 失败路径也写结果文件', (w.match(/__write\(\)/g) || []).length >= 2);
+
+// 11. P0-1 质检闭环（adobe_ae_qc）静态契约：绿报告不得建立在空指标之上，且退化时不可能判"通过"
+const qcSrc = fs.readFileSync(path.join(HERE, 'lib', 'qc.js'), 'utf8');
+ok('P0-1: qc 导出 aeQcRun', /export\s+async\s+function\s+aeQcRun/.test(qcSrc));
+ok('P0-1: 走 aerender 出帧（不信 in-app renderQueue）', qcSrc.includes('aerender'));
+ok('P0-1: 空统计硬闸存在', /stats\.yavg\.length/.test(qcSrc) && qcSrc.includes('不可信'));
+ok('P0-1: 有 degradedReasons 通道', /degradedReasons/.test(qcSrc));
+ok('P0-1: 退化时 summarize 不判通过', /degraded\.length\s*>\s*0/.test(qcSrc) && qcSrc.includes('可交付但需注意'));
+ok('P0-1: 底部纯黑条有回退测量带', qcSrc.includes('above_bar'));
+ok('P0-1: ffmpeg 统计用 cwd+裸文件名（不把绝对路径塞 filter）', /cwd:\s*work/.test(qcSrc) && !/file=[A-Za-z]:/.test(qcSrc));
+ok('P0-1: 用 -fps_mode 不用已废弃 -vsync', qcSrc.includes('fps_mode') && !qcSrc.includes("'-vsync'"));
+ok('P0-1: cadence 采样 < 全帧（抽样不吞帧）', qcSrc.includes('contactSheet') || qcSrc.includes('contact-sheet'));
 
 console.log(rows.join('\n'));
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'}  ${pass}/${pass + fail}  checks, ${fail} failed`);

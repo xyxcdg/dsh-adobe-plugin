@@ -29,7 +29,7 @@ async function main() {
   const runApp = runIdx >= 0 ? argv[runIdx + 1] : null;
 
   section('文件完整性');
-  for (const f of ['index.js', 'client.js', 'cordis.patch.yml', 'package.json', 'icon.svg', 'lib/core.js', 'lib/actions.js', 'lib/inspect.jsx', 'scripts/ps-runner.ps1', 'scripts/pr-runner.py', 'cli.mjs', 'verify-actions.mjs']) {
+  for (const f of ['index.js', 'cordis.patch.yml', 'package.json', 'lib/core.js', 'lib/actions.js', 'lib/qc.js', 'lib/inspect.jsx', 'scripts/ps-runner.ps1', 'scripts/pr-runner.py', 'cli.mjs', 'verify-actions.mjs']) {
     const p = path.join(PLUGIN_DIR, f);
     check('存在 ' + f, fs.existsSync(p), fs.existsSync(p) ? fs.statSync(p).size + ' B' : '缺失');
   }
@@ -50,10 +50,10 @@ async function main() {
   try {
     const act = await import('./lib/actions.js');
     const list = act.listActions();
-    check('动作数 = 14', list.length === 14, list.length);
+    check('动作数 = 42', list.length === 42, list.length);
     check('助手函数已内置', act.HELPERS.includes('__targetComp') && act.HELPERS.includes('__pickLayers'));
     const missingTpl = act.ACTIONS.filter((a) => !fs.existsSync(path.join(act.ACTION_DIR, a.file)));
-    check('26 个模板文件齐全', missingTpl.length === 0, missingTpl.map((a) => a.file).join(','));
+    check('全部模板文件齐全', missingTpl.length === 0, missingTpl.map((a) => a.file).join(','));
     const probe = act.buildActionCode('comp.create', { name: 'selftest' });
     check('buildActionCode 可组装', probe.length > 500 && probe.includes('__P'));
     check('validateAction 拦未知动作', act.validateAction('nope', {}).ok === false);
