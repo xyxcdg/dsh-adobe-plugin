@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-宿主半注册 10 个工具（含 AE 高层动作库 / PR 动作库 / 结构检查 / **复刻引擎**）+ `/adobe/api/*` 路由，客户端半提供侧边栏面板（状态 / AE 脚本 / **动作库** / PS 脚本 / PR 脚本 / AE 渲染 / 设置）。
+纯工具插件（**无前端/无 HTTP 路由**）：宿主半注册 **13 个工具** —— AE 高层动作库（42 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）**。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -20,9 +20,11 @@
 | **失败回滚（undo group）** | ✅ | — | — | `app.beginUndoGroup`/`endUndoGroup` + 失败尽力 `app.undo()`，回报 `undone` |
 | 后台渲染出片 | ✅ | — | — | `aerender.exe` 全参数（comp/output/帧范围/模板/续渲） |
 | 应用检测 + 版本 | ✅ | ✅ | ✅ | 扫描安装目录，正则识别 `20xx` 版本 |
-| 面板交互 | ✅ | ✅ | ✅ | client.js 侧边栏面板（7 个 tab，含动作库） |
+| **GPU 硬件转码（NVENC h264/hevc/av1）** | ✅ | — | — | `lib/gpu.js`：ffmpeg NVENC 硬编 + 软编回落 + `delogo` 去水印 + 缩放 |
+| **跨程序联动（PS→AE / AE→PR / PR→AE）** | ✅ | ✅ | ✅ | `lib/interop.js`：PSD 分层导入 / 渲染中间件 / 导入序列，动态链接无脚本 API 故走中间件 |
+| **类型片导演预设（广告/红色宣传/悲剧）** | ✅ | — | — | `lib/genre-presets.js`：按类型给 AE 动作链 + 需人工参数桶，AI 剪辑师分场景出招 |
 | 命令行驱动 | ✅ | ✅ | ✅ | `node cli.mjs ...` |
-| 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-client.mjs` |
+| 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-pr-actions.mjs` + `node verify-replicate.mjs` |
 
 ### AE 高层动作（42 个，`adobe_ae_action` / `node cli.mjs actions`）
 
@@ -92,6 +94,32 @@ adobe_replicate({ action: 'list' })
 
 档案包含：`media`（时长/帧率/分辨率）、`rhythm`（cpm@{0.10/0.20/0.30/0.40}、镜头间隔分布、频闪比、最长镜、镜头时长直方）、`audio`（BPM、8 段能量）、`beatAlign`（节拍命中率与周期）、`color`（亮度/饱和/色相 8 段弧、白闪时刻、黑白段）、`technique`（节奏标签、剪辑风格、能量曲线、色彩基调、建议切镜间隔）、`shotPlan`（逐镜 start/end/dur）。重建时自动铺镜头、加白闪转场、「」底部字幕、Vibrance 调色层。
 
+## 一之二、GPU 硬件转码 / 跨程序联动 / 类型片预设
+
+这三块是「AI 剪辑师」在工具层的延伸：不只摆图层，还会用显卡、会跨程序搬素材、会按类型出招。
+
+### GPU 硬件转码（`adobe_gpu`）
+
+- `adobe_gpu({action:'status'})` 探测本机 GPU 与 NVENC 编码器支持（h264 / hevc / av1）。
+- `adobe_gpu({action:'remux', input, output, encoder:'hevc', quality:21, delogo:{x,y,w,h}, scale:1.0})` 走 ffmpeg NVENC 硬编；硬件不可用时自动回落 libx264 / libx265（不报错，但会标明用了软编）。
+- **去水印**：`delogo` 在源画面级抹除角标（必须满足 `x+w<宽`、`y+h<高`）。注意 ffmpeg 的 Padding / Offset / Tile 滤镜是环形位移，靠裁切去不掉被环绕进画面的角标 —— 去角标只能在源级 delogo。
+
+### 跨程序联动（`adobe_interop`）
+
+- `plan` 返回能力矩阵。动态链接（Dynamic Link）**没有可脚本化的 API**，所以 AE↔PR 的自动搬运一律走**渲染中间件**。
+- `psd2ae`：把分层 PSD 以 `ImportAsType.COMP_CROPPED_LAYERS` 导入 AE 合成（最可靠的跨程序分层路径）。
+- `ae2pr`：把 AE 渲染出的中间件导入 PR，用 `createNewSequenceFromClips` 建序列。
+- `pr2ae`：把 PR 导出的素材回灌 AE。
+
+### 类型片导演预设（`adobe_genre`）
+
+- `list` 列可用类型：`ad`（广告创意）/ `red_promo`（红色宣传）/ `tragedy`（悲剧）。
+- `preset({genre, comp, intensity})` 返回三段：
+  - `plan` —— 可直接进 `adobe_ae_action.steps` 的动作链；
+  - `manual` —— **必须人工补参数**的步骤（如 `beat.sync` 要 times、`text.style` 要图层名；这些进 plan 会让整链在组装期抛错，故单独隔离）；
+  - `checks` —— 该类型质检要点。
+- `intensity`（0~1）线性缩放色彩/强度类参数。
+
 ## 二、版本兼容
 
 本机实测安装（检测按安装目录名里的 `20xx` 自动识别版本，互不干扰）：
@@ -113,15 +141,12 @@ adobe_replicate({ action: 'list' })
 dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-adobe-plugin
 ```
 
-或手动：`package.json` 的 `dsh` 键已声明 `bundle.patch` 与 `client`，DSH 启动时自动挂载。
+或手动：`package.json` 的 `dsh.bundle.patch` 已声明挂载点，DSH 启动时自动挂载。
 **注意**：工具的 `lib/*.js` 在进程启动时静态注册，改代码后需重启 DSH 桌面端才进工具表；不想重启就用 `cli.mjs`（与插件共用 `lib/core.js`，改动立刻可用）。
 
 ## 四、使用
 
-### 1) 面板
-DSH 侧边栏 →「Adobe 操控」→ 选 tab。
-
-### 2) AI 工具（宿主注册的 10 个）
+### 1) AI 工具（宿主注册的 13 个）
 - `adobe_status { deep? }` — 检测 AE/PS/PR（`deep=true` 附带 exe 大小/mtime）
 - `adobe_ae_script { code, project?, save?, timeoutMs?, quit? }` — 跑 ExtendScript
 - `adobe_ae_render { project, comp?, compIndex?, output?, startFrame?, endFrame?, frameStep?, omTemplate?, rsTemplate?, continueRender?, timeoutMs? }` — 后台渲染
@@ -132,6 +157,9 @@ DSH 侧边栏 →「Adobe 操控」→ 选 tab。
 - `adobe_pr_action { action?, params?, steps?, python?, timeoutMs? }` — **PR 高层动作 / 多步链**（8 个：建序列/铺素材/标记/节拍点/自动卡点剪切/转场/导出/序列信息）
 - `adobe_replicate { action: 'analyze'|'rebuild'|'save'|'list', video?, profile?, profilePath?, clipsDir?, compName?, width?, height?, fps?, duration?, texts?, flashes?, grade?, vibrance?, templateId?, outDir? }` — **手法复刻**：analyze=把视频反推成手法档案；rebuild=按档案在 AE 里 1:1 搭出合成；save=把档案存成可复用模板；list=列已有模板
 - `adobe_run { app: 'ae'|'ps'|'pr', code, timeoutMs?, quit? }` — 通用入口
+- `adobe_gpu { action: 'status'|'remux', input?, output?, encoder?: 'h264'|'hevc'|'av1', quality?, delogo?: {x,y,w,h}, scale? }` — **GPU 硬件转码**：status=探测本机 GPU 与 NVENC 支持；remux=用显卡硬编转封装/压缩，可挂 `delogo` 去水印，硬编不可用时自动回落 libx264/libx265
+- `adobe_interop { action: 'plan'|'psd2ae'|'ae2pr'|'pr2ae', psdPath?, mediaPath?, seqName?, project?, save? }` — **跨程序联动**：plan=返回能力矩阵；psd2ae=PSD 分层导入 AE 合成；ae2pr=把渲染中间件导入 PR 建序列；pr2ae=PR 导出素材回 AE（动态链接无脚本 API，故走渲染中间件）
+- `adobe_genre { action: 'list'|'preset', genre?: 'ad'|'red_promo'|'tragedy', comp?, intensity? }` — **类型片导演预设（AI 剪辑师）**：list=列可用类型；preset=按类型（广告创意/红色宣传/悲剧）给出 AE 动作链 `plan` + 需人工补参数的 `manual` 桶 + 质检 `checks`
 
 示例（AI 直接调用）：
 ```
@@ -148,7 +176,7 @@ adobe_ae_action({
 adobe_ae_render({ project: 'D:/work/a.aep', comp: 'Main', output: 'D:/out/main.mp4' })
 ```
 
-### 3) 命令行
+### 2) 命令行
 ```powershell
 node cli.mjs status --deep
 node cli.mjs ae-script D:\work\hello.jsx --quit
@@ -163,7 +191,7 @@ node cli.mjs inspect --project D:\work\a.aep --comp Main --depth 3
 node cli.mjs action prop.ease --params @p.json --dry-run   # 只校验，不启动 AE
 ```
 
-### 4) 自检
+### 3) 自检
 ```powershell
 node selftest.mjs                                  # 文件完整性 + 工具形状 + 应用检测
 node selftest.mjs --deep                           # 额外 stat 各 exe
@@ -171,7 +199,6 @@ node selftest.mjs --run ps                         # 真跑一次（会启动 Ph
 node verify-actions.mjs                            # AE 动作库静态自检（274 项，不需要 AE 在跑）
 node verify-pr-actions.mjs                         # PR 动作库静态自检（90 项）
 node verify-replicate.mjs                          # 复刻引擎静态自检（26 项）
-node verify-client.mjs                             # 客户端入口冒烟（假 window 真跑 client.js）
 ```
 
 ## 五、ExtendScript 注意事项
@@ -181,6 +208,9 @@ node verify-client.mjs                             # 客户端入口冒烟（假
 - **AE 的 `-r` 是同步的**：`AfterFX -noui -r script.jsx` 会跑到脚本 `app.quit()` 或被 `-exit` 结束；`quit:true` 时插件让脚本末尾自动 `app.quit()`。
 - **PS 的 `DoJavaScript`** 返回脚本最后一个表达式的字符串值；插件把结果包成 `{"ok":true,"result":...}`。
 - **PR 需要 CEP 桥**：见下节。
+- **AE 2025 文本 animator 白名单**：`ADBE Text Position` / `ADBE Text Scale` / `ADBE Text Alignment Option` 在 2025 上会抛异常；可用的是 `Text Opacity` / `Text Tracking Amount` / `Text Rotation` / `Text Fill Color` / `Text Character Offset`。逐字/故障感动画优先用 Character Offset + Rotation。
+- **打关键帧用 `setValueAtTime`**：AE 脚本里 `prop.addKey(t)` 是空操作（不报错但不落帧），必须 `prop.setValueAtTime(t, v)`。
+- **合成图层顺序**：`comp.layer(1)` 是**最上层**。要背景在最底，就先把 BG 实体加进去，最后再加字/条/转场层。
 
 ## 六、Premiere Pro（pymiere）一次性配置
 
@@ -196,7 +226,7 @@ python -c "import pymiere; pymiere.install()"
 
 ## 七、安全与开关
 
-- 所有写操作 HTTP 路由要求请求头 `X-Adobe: 1`，挡掉任意网页的跨站请求。
+- 插件不暴露任何 HTTP 路由（无前端 / 无 Web 面板），只能在 DSH 宿主内经 AI 工具或 `cli.mjs` 调用，不存在跨站请求面。
 - 脚本通过临时文件传入（`state/tmp/`），避免命令行长度与转义问题；执行完保留日志在 `logs/`。
 - 超时：AE/PS/PR 默认 180s，渲染默认 3600s（可在 `state/config.json` 改）。
 - 超时会 SIGKILL 子进程并返回 `{ok:false, error:"超时"}`。
@@ -205,17 +235,18 @@ python -c "import pymiere; pymiere.install()"
 
 ```
 dsh-adobe-plugin/
-├─ package.json            # dsh.bundle.patch / dsh.client 清单
+├─ package.json            # dsh.bundle.patch 挂载清单（无 dsh.client）
 ├─ cordis.patch.yml        # 挂载点
-├─ index.js                # 宿主半：工具注册 + /adobe/api 路由
-├─ client.js               # 客户端半：侧边栏面板
-├─ icon.svg
+├─ index.js                # 宿主半：仅注册工具（无 HTTP 路由）
 ├─ lib/core.js             # 全部宿主逻辑（检测/执行/动作/检查/渲染/工具定义）
 ├─ lib/actions.js          # 动作注册表 + 参数校验 + 脚本体组装 + ExtendScript 助手
 ├─ lib/actions/*.jsx       # 42 个 AE 动作模板（可直接编辑，按 mtime 热读）
 ├─ lib/pr-actions.js       # PR 动作注册表 + 校验 + 脚本体组装
 ├─ lib/pr-actions/*.jsx    # 8 个 PR 动作模板（pymiere 内执行）
 ├─ lib/replicate.js        # 复刻引擎（analyze/rebuild/save/list）
+├─ lib/gpu.js              # GPU 硬编转码 + delogo 去水印 + 软编回落
+├─ lib/interop.js          # 跨程序联动（PS↔AE↔PR 中间件方案）
+├─ lib/genre-presets.js    # 类型片导演预设（ad / red_promo / tragedy）
 ├─ scripts/replicate-analyze.py  # 复刻分析器（ffmpeg+numpy：卡点/节拍/色弧/闪光/镜头表）
 ├─ lib/inspect.jsx         # 结构只读检查脚本
 ├─ scripts/ps-runner.ps1   # PS COM 执行器
@@ -225,9 +256,7 @@ dsh-adobe-plugin/
 ├─ verify-actions.mjs      # AE 动作库静态自检（274 项）
 ├─ verify-pr-actions.mjs   # PR 动作库静态自检（90 项）
 ├─ verify-replicate.mjs    # 复刻引擎静态自检（26 项）
-├─ verify-client.mjs       # 客户端入口冒烟（不依赖浏览器）
-├─ examples/               # 可跑示例（造工程 / 多步链 / 另存 / 读回）
-└─ locale/{zh,en}.json     # 面板文案
+└─ examples/               # 可跑示例（造工程 / 多步链 / 另存 / 读回）
 ```
 
 ## 九、已知边界
@@ -290,3 +319,11 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 - **情绪 51**：峰值落在 **45%** 处，理想 ≈70% → 高潮偏早（真实改进点：把最密/最烈的段往后挪到 65~75%）。
 
 总分 **79/100**。参考片档案见 `tools/clip-quality/ref_reference.json`。
+
+## 十一、踩过的坑（AE / PR / ffmpeg 实机）
+
+- **音轨映射**：`aerender` 的「无损」OM 模板出的是未压缩 AVI，本身已内嵌正确音频；remux 用 `-map 0:v:0 -map 0:a:0`。写成 `-map 1:a:0` 会把另一条音轨接进来，成片音画错位（评分直接掉一档）。
+- **`newProject()` 在 `-noui` 下会崩**：新建工程用 `app.project.save(new File(path))`（见第九节）。
+- **文本 animator 白名单 / `setValueAtTime` / 图层顺序**：见第五节。
+- **去水印只能在源级做**：用 `delogo` 或换干净素材；裁切 + 环形位移滤镜无法真正去掉角落 UP 主水印。
+- **验收判据**：`ffprobe` 读规格（时长 / 分辨率 / 帧率 / 音轨）+ 抽帧拼 contact sheet 人眼核，缺一不算通过；命令行退出码、页面 200 都不能当成片合格的证据。
