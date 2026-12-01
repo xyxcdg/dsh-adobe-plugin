@@ -31,6 +31,7 @@ import {
   log,
 } from './lib/core.js';
 import { listActions } from './lib/actions.js';
+import { nativeAction } from './lib/native.js';
 
 function parseArgs(argv) {
   const pos = [];
@@ -148,6 +149,26 @@ async function main() {
     case 'tools': {
       return { ok: true, count: toolDefinitions.length, tools: toolDefinitions.map((t) => ({ name: t.name, description: t.description })) };
     }
+    case 'native': {
+      const action = pos[0];
+      if (!action) throw new Error('用法: node cli.mjs native <probe|scan|verify|plan> [target|dir|paths] [选项]');
+      const args = { action };
+      if (typeof opt.target === 'string') args.target = opt.target;
+      else if (pos[1]) args.target = pos[1];
+      if (typeof opt.dir === 'string') args.dir = opt.dir;
+      if (typeof opt.paths === 'string') args.paths = opt.paths.split(',');
+      else if (Array.isArray(opt.paths)) args.paths = opt.paths;
+      if (opt.strict === true) args.strict = true;
+      if (opt.recursive === true) args.recursive = true;
+      if (opt.max != null) args.max = num(opt.max);
+      if (opt.bpm != null) args.bpm = num(opt.bpm);
+      if (opt.offset != null) args.offset = num(opt.offset);
+      if (opt.duration != null) args.duration = num(opt.duration);
+      if (opt['beat-step'] != null) args.beatStep = num(opt['beat-step']);
+      if (typeof opt.sources === 'string') args.sources = opt.sources.split(',');
+      if (opt.python != null) args.python = opt.python;
+      return await nativeAction(args);
+    }
     case 'clip-quality': {
       const video = pos[0];
       if (!video) throw new Error('用法: node cli.mjs clip-quality <video.mp4> [--audio-json f] [--wav f] [--max sec] [--ref f] [--out f] [--python exe]');
@@ -180,6 +201,7 @@ async function main() {
           "node cli.mjs action <name> [--params '<json>'|--params @file.json] [--dry-run] [--no-undo] [--quit] [--timeout ms]",
           'node cli.mjs inspect [--comp name] [--depth 1|2|3] [--max-layers n] [--no-keys] [--timeout ms]',
           'node cli.mjs clip-quality <video.mp4> [--audio-json f] [--wav f] [--max sec] [--ref f] [--out f] [--python exe]',
+          'node cli.mjs native <probe|scan|verify|plan> [target|dir] [--paths a,b] [--strict] [--recursive] [--max n] [--bpm n] [--offset s] [--duration s] [--beat-step n] [--sources a,b] [--python exe]',
           'node cli.mjs tools',
         ],
       };

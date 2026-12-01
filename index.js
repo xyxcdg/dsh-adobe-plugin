@@ -1,10 +1,10 @@
 /**
  * Host half of @local/adobe.
  *
- * 纯工具插件（无前端面板、无 web 路由）。给 agent 注册 13 个工具：
- *   adobe_status / adobe_ae_script / adobe_ae_render / adobe_ae_action / adobe_ae_inspect /
+ * 纯工具插件（无前端面板、无 web 路由）。给 agent 注册 15 个工具：
+ *   adobe_status / adobe_ae_script / adobe_ae_render / adobe_ae_qc / adobe_ae_action / adobe_ae_inspect /
  *   adobe_ps_script / adobe_pr_script / adobe_pr_action / adobe_replicate / adobe_run /
- *   adobe_gpu / adobe_interop / adobe_genre
+ *   adobe_gpu / adobe_interop / adobe_genre / adobe_native
  * 逻辑全在 ./lib/core.js，纯 ESM，无宿主 UI 依赖。
  */
 import {
