@@ -122,18 +122,29 @@ adobe_replicate({ action: 'list' })
 
 ## 一之三、原生素材剪辑（`adobe_native`）
 
-Adobe 这一层只吃**一手原始素材**（动画原片帧 / 漫画原页 / 游戏 CG / 影视源），不碰别人二次加工的成品（带平台角标、汉化组嵌字、多格拼接、烧伤字幕的搬运视频）。`adobe_native` 就是这条纪律的代码化：先体检素材「是不是原生」，再用它产出的节拍切点直接驱动 PR/AE 剪辑。
+Adobe 这一层吃**两类素材**：①**一手原始素材**（动画原片帧 / 漫画原页 / 游戏 CG / 影视源）；②**经授权的他人剪辑成品**（`licensed` / `authorized_derivative`）。**未授权**的二次加工成品（带平台角标、汉化组嵌字、多格拼接、烧伤字幕的搬运视频）仍判 `suspect` / `rejected`。`adobe_native` 就是这条纪律的代码化：先体检素材「是不是原生」或「有没有授权」，再用它产出的节拍切点直接驱动 PR/AE 剪辑。
+
+授权是**显式声明维度**（不从像素推断，只记录声明并留痕）：`verify` / `scan` 传 `license=<授权清单.json>` 或 `allowEdited=true` 即把文件判为 `licensed`，并在结果的 `license:{authorized,matched,note}` 里留下命中依据；检测到的扣分项照常列出（不掩盖），只是结论改为「已授权」。
 
 四个动作：
 
 | action | 作用 | 关键参数 |
 |---|---|---|
 | `probe` | 单文件技术规格（ffprobe：分辨率/帧率/时长/码率/编码/音频） | `target` |
-| `scan` | 目录级原始性体检 + 汇总（raw / suspect / rejected 计数） | `dir`（或 `target`）、`recursive`、`max`、`strict` |
-| `verify` | 判定一个或多个文件 raw / suspect / rejected，返回可解释扣分项 | `paths`（或 `target`）、`strict` |
+| `scan` | 目录级原始性+授权体检 + 汇总（raw / licensed / suspect / rejected 计数） | `dir`（或 `target`）、`recursive`、`max`、`strict`、`license`/`allowEdited` |
+| `verify` | 判定一个或多个文件 raw / licensed / suspect / rejected，返回可解释扣分项 | `paths`（或 `target`）、`strict`、`license`/`allowEdited`、`authNote` |
 | `plan` | BPM → beat 网格切点，产出 `cutTimes`（可直喂 `pr.seq.autocut`）与逐镜 `clips`（喂 `pr.seq.place`） | `bpm`、`offset`、`duration`、`beatStep`、`sources` |
 
-判级公式：`score = 100 - Σpenalty`（high=35 / medium=18 / low=6，clamp 0..100）。阈值：`raw ≥ 85`、`suspect ≥ 60`、`rejected < 60`；`strict` 档 `raw ≥ 92`、`rejected < 80`。
+判级公式：`score = 100 - Σpenalty`（high=35 / medium=18 / low=6，clamp 0..100）。阈值：`raw ≥ 85`、`suspect ≥ 60`、`rejected < 60`；`strict` 档 `raw ≥ 92`、`rejected < 80`。**授权命中（manifest 路径或 sha256 匹配，或 `allowEdited`）→ verdict=`licensed`、`source_type=authorized_derivative`**；未授权时 `source_type` = raw→`raw`、suspect→`unverified`、rejected→`processed_unlicensed`。
+
+授权清单 `license.json` 格式（两种都支持）：
+
+```json
+{ "note": "客户A 2026 授权片段", "files": [
+  { "path": "D:\\素材\\客户A\\cut01.mp4", "note": "微信授权截图 2026-06" },
+  { "sha256": "9f2c…（64位十六进制）", "note": "按哈希授权" }
+] }
+```
 
 检测维度（`tools/raw-audit/raw_audit.py`，纯 python+numpy+Pillow+ffprobe，无外部服务）：
 
@@ -143,7 +154,7 @@ Adobe 这一层只吃**一手原始素材**（动画原片帧 / 漫画原页 / �
 - `_check_panels` 贯穿竖/横线列/行边缘峰 > 6×中位 → `vertical_gutter`/`horizontal_gutter`（low）：多格拼接
 - `_video_checks` 3×3 网格时间 std：局部静止 + 整体在动 → `static_overlay`（high）；整体不动 → `still_sequence`（medium）；重复帧占比高 → `freeze_frames`（medium）
 
-> 实测（`node verify-native.mjs` 28 项）：干净渐变图判 raw；加白角标图被扣分、命中 `corner_watermark`、不判 raw。
+> 实测（`node verify-native.mjs`）：干净渐变图无授权判 raw；同一文件加 `--allow-edited` 或清单命中（path/sha256）→ licensed；加白角标图在**未授权**时被扣分、命中 `corner_watermark`、不判 raw；已授权时结论为 licensed 但扣分项仍如实列出。
 
 用法：
 
@@ -152,13 +163,16 @@ Adobe 这一层只吃**一手原始素材**（动画原片帧 / 漫画原页 / �
 node cli.mjs native probe --target D:\素材\shot01.mp4
 # 目录体检（递归、严格档）
 node cli.mjs native scan --dir D:\素材\动画原帧 --recursive --strict
-# 判定一批文件
+# 判定一批原生文件
 node cli.mjs native verify --paths a.mp4,b.png
+# 判定一批「含已授权成品」：给授权清单或全局声明
+node cli.mjs native verify --paths cut01.mp4,cut02.mp4 --license D:\素材\license.json
+node cli.mjs native verify --paths cut01.mp4 --allow-edited --auth-note "客户微信授权 2026-06"
 # BPM→切点（120BPM、2拍一刀、60s、两路素材轮转）
 node cli.mjs native plan --bpm 120 --beat-step 2 --duration 60 --sources a.mp4,b.mp4
 ```
 
-`plan` 的 `cutTimes` 直接作 `pr.seq.autocut` 的切点数组；`clips` 逐条 `{source,start,duration}` 喂 `pr.seq.place`。这样「原生素材 → 体检 → 按 BPM 卡点剪辑」是一条闭环，全程不引入他人成品。
+`plan` 的 `cutTimes` 直接作 `pr.seq.autocut` 的切点数组；`clips` 逐条 `{source,start,duration}` 喂 `pr.seq.place`。这样「原生素材 / 已授权成品 → 体检 → 按 BPM 卡点剪辑」是一条闭环，既不引入未授权成品，也能合规复用客户授权素材。
 
 ## 二、版本兼容
 
@@ -201,7 +215,7 @@ dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-
 - `adobe_interop { action: 'plan'|'psd2ae'|'ae2pr'|'pr2ae', psdPath?, mediaPath?, seqName?, project?, save? }` — **跨程序联动**：plan=返回能力矩阵；psd2ae=PSD 分层导入 AE 合成；ae2pr=把渲染中间件导入 PR 建序列；pr2ae=PR 导出素材回 AE（动态链接无脚本 API，故走渲染中间件）
 - `adobe_genre { action: 'list'|'preset', genre?: 'ad'|'red_promo'|'tragedy', comp?, intensity? }` — **类型片导演预设（AI 剪辑师）**：list=列可用类型；preset=按类型（广告创意/红色宣传/悲剧）给出 AE 动作链 `plan` + 需人工补参数的 `manual` 桶 + 质检 `checks`
 - `adobe_ae_qc { project, comp?, compIndex?, startFrame?, endFrame?, frameStep?, omTemplate?, timeoutMs? }` — **成片闭环质检**：渲染→抽帧→打分→归因，返回黑帧/冻帧/亮度跳变/饱和度/字幕带结构化报告与联系表
-- `adobe_native { action: 'probe'|'scan'|'verify'|'plan', target?, paths?, dir?, strict?, recursive?, max?, bpm?, offset?, duration?, beatStep?, sources? }` — **原生素材剪辑**：probe=ffprobe 规格；scan=目录原始性体检+汇总；verify=判定 raw/suspect/rejected 并给可解释扣分；plan=BPM→beat 网格切点（`cutTimes` 直喂 `pr.seq.autocut`、`clips` 喂 `pr.seq.place`）
+- `adobe_native { action: 'probe'|'scan'|'verify'|'plan', target?, paths?, dir?, strict?, recursive?, max?, bpm?, offset?, duration?, beatStep?, sources?, license?, allowEdited?, authNote? }` — **原生+已授权成品剪辑**：probe=ffprobe 规格；scan=目录原始性+授权体检+汇总；verify=判定 raw/licensed/suspect/rejected 并给可解释扣分；plan=BPM→beat 网格切点（`cutTimes` 直喂 `pr.seq.autocut`、`clips` 喂 `pr.seq.place`）。授权用 `license`（清单 json 路径）或 `allowEdited` 显式声明，命中→`licensed`/`authorized_derivative` 并在 `license:{authorized,matched,note}` 留痕
 
 示例（AI 直接调用）：
 ```

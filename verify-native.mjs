@@ -92,8 +92,40 @@ if (imgs.r.status === 0 && fs.existsSync(imgs.clean)) {
   // scan 目录
   const sc = nativeAction({ action: 'scan', dir: imgs.dir });
   ok('scan 目录 ok 且 total=2', sc.ok === true && sc.summary.total === 2, JSON.stringify(sc.summary || {}));
-  ok('scan 汇总 raw+suspect+rejected = total',
-    sc.summary.raw + sc.summary.suspect + sc.summary.rejected + sc.summary.unknown === sc.summary.total);
+  ok('scan 汇总 raw+licensed+suspect+rejected = total',
+    sc.summary.raw + sc.summary.licensed + sc.summary.suspect + sc.summary.rejected + sc.summary.unknown === sc.summary.total);
+
+  // 授权维度（licensed / authorized_derivative）
+  const crypto = await import('node:crypto');
+  const sha = crypto.createHash('sha256').update(fs.readFileSync(imgs.clean)).digest('hex');
+  const licPath = path.join(imgs.dir, 'license-path.json');
+  const licSha = path.join(imgs.dir, 'license-sha.json');
+  fs.writeFileSync(licPath, JSON.stringify({ note: 'path授权', files: [{ path: imgs.clean, note: 'path hit' }] }));
+  fs.writeFileSync(licSha, JSON.stringify({ note: 'sha授权', files: [{ sha256: sha, note: 'sha hit' }] }));
+
+  const va = nativeAction({ action: 'verify', target: imgs.clean, allowEdited: true, authNote: 'allow-edited 全局声明' });
+  ok('verify 干净图 allowEdited → licensed', va.ok === true && va.verdict === 'licensed', `verdict=${va.verdict}`);
+  ok('allowEdited → source_type=authorized_derivative', va.source_type === 'authorized_derivative', String(va.source_type));
+  ok('allowEdited → license.authorized=true', !!va.license && va.license.authorized === true, JSON.stringify(va.license));
+
+  const vp = nativeAction({ action: 'verify', target: imgs.clean, license: licPath });
+  ok('license 清单 path 命中 → licensed', vp.ok === true && vp.verdict === 'licensed', `verdict=${vp.verdict}`);
+  ok('license path 命中 matched=path', !!vp.license && vp.license.matched === 'path', JSON.stringify(vp.license));
+
+  const vh = nativeAction({ action: 'verify', target: imgs.clean, license: licSha });
+  ok('license 清单 sha256 命中 → licensed', vh.ok === true && vh.verdict === 'licensed', `verdict=${vh.verdict}`);
+  ok('license sha256 命中 matched=sha256', !!vh.license && vh.license.matched === 'sha256', JSON.stringify(vh.license));
+
+  // 授权不掩盖扣分项：带角标图授权后判 licensed，但 corner_watermark 仍在
+  const vma = nativeAction({ action: 'verify', target: imgs.marked, allowEdited: true });
+  ok('带角标图授权后判 licensed', vma.ok === true && vma.verdict === 'licensed', `verdict=${vma.verdict}`);
+  ok('授权不掩盖扣分项（仍列出 corner_watermark）',
+    (vma.issues || []).some((i) => i.code === 'corner_watermark'), JSON.stringify(vma.issues));
+
+  // scan 全局授权：两个文件全 licensed
+  const sca = nativeAction({ action: 'scan', dir: imgs.dir, allowEdited: true });
+  ok('scan allowEdited → summary.licensed=2',
+    sca.ok === true && sca.summary.licensed === 2 && sca.summary.raw === 0, JSON.stringify(sca.summary || {}));
 } else {
   ok('python 合成测试图（跳过则本机无 pillow）', false, (imgs.r.stderr || '').slice(-200));
 }
@@ -111,6 +143,10 @@ ok('adobe_native 带 bpm/duration/beatStep', !!tool
   && !!tool.parameters.properties.bpm && !!tool.parameters.properties.duration
   && !!tool.parameters.properties.beatStep);
 ok('adobe_native 带 paths 数组', !!tool && tool.parameters.properties.paths.type === 'array');
+ok('adobe_native 带 license 参数', !!tool && !!tool.parameters.properties.license);
+ok('adobe_native 带 allowEdited 参数', !!tool && !!tool.parameters.properties.allowEdited);
+ok('adobe_native 带 authNote 参数', !!tool && !!tool.parameters.properties.authNote);
+ok('nativeHelp 含授权清单说明', /license|授权/.test((await import('./lib/native.js')).nativeHelp()));
 
 console.log(rows.join('\n'));
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'}  ${pass}/${pass + fail}  checks, ${fail} failed`);

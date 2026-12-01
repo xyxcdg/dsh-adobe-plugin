@@ -166,6 +166,9 @@ async function main() {
       if (opt.duration != null) args.duration = num(opt.duration);
       if (opt['beat-step'] != null) args.beatStep = num(opt['beat-step']);
       if (typeof opt.sources === 'string') args.sources = opt.sources.split(',');
+      if (typeof opt.license === 'string') args.license = opt.license;
+      if (opt['allow-edited'] === true) args.allowEdited = true;
+      if (typeof opt['auth-note'] === 'string') args.authNote = opt['auth-note'];
       if (opt.python != null) args.python = opt.python;
       return await nativeAction(args);
     }
@@ -201,7 +204,7 @@ async function main() {
           "node cli.mjs action <name> [--params '<json>'|--params @file.json] [--dry-run] [--no-undo] [--quit] [--timeout ms]",
           'node cli.mjs inspect [--comp name] [--depth 1|2|3] [--max-layers n] [--no-keys] [--timeout ms]',
           'node cli.mjs clip-quality <video.mp4> [--audio-json f] [--wav f] [--max sec] [--ref f] [--out f] [--python exe]',
-          'node cli.mjs native <probe|scan|verify|plan> [target|dir] [--paths a,b] [--strict] [--recursive] [--max n] [--bpm n] [--offset s] [--duration s] [--beat-step n] [--sources a,b] [--python exe]',
+          'node cli.mjs native <probe|scan|verify|plan> [target|dir] [--paths a,b] [--strict] [--recursive] [--max n] [--bpm n] [--offset s] [--duration s] [--beat-step n] [--sources a,b] [--license lic.json] [--allow-edited] [--auth-note "说明"] [--python exe]',
           'node cli.mjs tools',
         ],
       };

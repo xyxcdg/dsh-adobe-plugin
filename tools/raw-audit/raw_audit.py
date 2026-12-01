@@ -3,18 +3,23 @@
 """
 raw_audit.py — 原生素材审计与原生剪辑配方（dsh-adobe-plugin）
 
-定位：Adobe 层（AE/PR/PS）只吃「一手原始素材」——动画原片帧 / 漫画原页 /
-游戏 CV / 影视源，而不是别人二次加工过的成品。本脚本给这一层做三件事：
-  1) 判定一段素材到底是「原生素材」还是「被二次加工过的成品」（可解释、可回读，不黑箱）；
-  2) 扫描素材池、给出原始性体检清单；
+合规基线（2026-11-30 起）：Adobe 层吃两类素材——
+  (a) 一手原始素材：动画原片帧 / 漫画原页 / 游戏 CV / 影视源（verdict=raw）；
+  (b) 别人已剪辑的成品，但**已获得授权**（verdict=licensed，source_type=authorized_derivative）。
+未经授权的他人成品仍判 suspect/rejected。授权是显式声明（授权清单 manifest 或
+--allow-edited），不从像素推断——本脚本只负责把「声明为已授权」的成品放行并留痕。
+
+本脚本给这一层做三件事：
+  1) 判定一段素材是「原生素材 / 已授权成品 / 可疑 / 未授权成品」（可解释、可回读，不黑箱）；
+  2) 扫描素材池、给出原始性 + 授权体检清单；
   3) 生成「原生剪辑配方」——beat 网格 → 切点，可直接喂给 PR/AE 的时间线动作。
 
 纯 python + numpy + Pillow + ffprobe，不启动任何 Adobe 应用。
 
 用法:
   python raw_audit.py probe  <file>
-  python raw_audit.py verify <file> [<file> ...] [--strict]
-  python raw_audit.py scan   <dir> [--strict] [--recursive] [--max N]
+  python raw_audit.py verify <file> [<file> ...] [--strict] [--license L.json] [--allow-edited] [--auth-note "…"]
+  python raw_audit.py scan   <dir> [--strict] [--recursive] [--max N] [--license L.json] [--allow-edited] [--auth-note "…"]
   python raw_audit.py plan   --bpm B --duration D [--offset O] [--beat-step N] [--sources a,b,c]
 
 输出: 单个 JSON 对象到 stdout。退出码恒为 0（即使出现 rejected 也在 JSON 里如实标注，
@@ -326,12 +331,88 @@ def _video_checks(file, max_sec=12.0):
     return issues, metrics
 
 
+# ------------------------------------------------------------------ 授权清单（licensed 维度）
+def _sha256_file(path, maxb=2 * 1024 * 1024 * 1024):
+    """流式算 sha256；文件超过 maxb（默认 2GB）或读取失败时返回 None
+    （超大视频只按路径匹配，不阻塞）。"""
+    import hashlib
+    try:
+        if os.path.getsize(path) > maxb:
+            return None
+    except Exception:
+        return None
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+    except Exception:
+        return None
+    return h.hexdigest()
+
+
+def _norm(p):
+    try:
+        return os.path.realpath(os.path.abspath(p))
+    except Exception:
+        return os.path.abspath(str(p))
+
+
+def load_license(manifest_path):
+    """读取「他人剪辑成品·已授权」清单，返回 {paths, hashes, note, manifest}。
+    paths 生效需绝对路径一致；hashes 生效按 sha256 匹配（路径变了也能认）。
+    支持两种格式：
+      {"note": "...", "files": [{"path": "...", "sha256": "...", "note": "..."}, ...]}
+      [{"path": "...", "sha256": "..."}, ...]      # 纯数组等价 files
+    """
+    if not manifest_path:
+        return None
+    with open(manifest_path, "r", encoding="utf-8-sig") as f:
+        data = json.load(f)
+    note = ""
+    entries = []
+    if isinstance(data, dict):
+        note = data.get("note") or data.get("license") or ""
+        entries = data.get("files") or data.get("items") or []
+    elif isinstance(data, list):
+        entries = data
+    paths, hashes = {}, {}
+    for e in entries:
+        if isinstance(e, str):
+            paths[_norm(e)] = {"note": ""}
+            continue
+        if not isinstance(e, dict):
+            continue
+        en = {"note": e.get("note", "")}
+        if e.get("path"):
+            paths[_norm(e["path"])] = en
+        hh = e.get("sha256") or e.get("hash")
+        if hh:
+            hashes[str(hh).strip().lower()] = en
+    return {"paths": paths, "hashes": hashes, "note": note, "manifest": manifest_path}
+
+
+def _license_match(file, lic):
+    """返回 {authorized, matched, note}；matched 取值 path|sha256|None。"""
+    if not lic:
+        return {"authorized": False, "matched": None, "note": ""}
+    p = _norm(file)
+    if p in lic["paths"]:
+        return {"authorized": True, "matched": "path", "note": lic["paths"][p].get("note", "")}
+    hh = _sha256_file(file)
+    if hh and hh.lower() in lic["hashes"]:
+        return {"authorized": True, "matched": "sha256", "note": lic["hashes"][hh.lower()].get("note", "")}
+    return {"authorized": False, "matched": None, "note": ""}
+
+
 # ------------------------------------------------------------------ 单文件判定
-def verify_file(file, strict=False):
+def verify_file(file, strict=False, lic=None, allow_edited=False, auth_note=None):
+    _nolic = {"authorized": False, "matched": None, "note": ""}
     p = probe_media(file)
     if not p.get("ok"):
         return {"file": file, "ok": False, "error": p.get("error"),
-                "verdict": "unknown", "score": None, "issues": []}
+                "verdict": "unknown", "score": None, "issues": [],
+                "source_type": "unknown", "license": _nolic}
     kind = p["kind"]
     issues = []
     metrics = {}
@@ -340,7 +421,8 @@ def verify_file(file, strict=False):
             a = _load_rgb(file, maxdim=1600)
         except Exception as e:
             return {"file": file, "ok": False, "error": "读图失败: %s" % e,
-                    "verdict": "unknown", "score": None, "issues": []}
+                    "verdict": "unknown", "score": None, "issues": [],
+                    "source_type": "unknown", "license": _nolic}
         for fn in (_check_bars, _check_corner, _check_subtitle, _check_panels):
             iss, met = fn(a)
             issues += iss
@@ -365,7 +447,8 @@ def verify_file(file, strict=False):
     else:
         return {"file": file, "ok": True, "kind": kind, "verdict": "unknown", "score": None,
                 "issues": [{"code": "unsupported", "level": "low",
-                            "detail": "非图片/视频，不做原生性判定"}], "metrics": {}}
+                            "detail": "非图片/视频，不做原生性判定"}], "metrics": {},
+                "source_type": "unknown", "license": _nolic}
 
     penalty = sum(PEN.get(i["level"], 0) for i in issues)
     score = max(0.0, min(100.0, 100.0 - penalty))
@@ -376,11 +459,27 @@ def verify_file(file, strict=False):
         verdict = "suspect"
     else:
         verdict = "rejected"
+
+    # 授权维度：显式声明（清单命中 或 --allow-edited）→ 判 licensed（已授权成品），
+    # 检测项仍如实列出（scores/issues 不掩盖），但不再因「是成品」而 rejected。
+    lic_res = _license_match(file, lic)
+    authorized = bool(allow_edited) or bool(lic_res.get("authorized"))
+    if authorized:
+        verdict = "licensed"
+        source_type = "authorized_derivative"
+        note = lic_res.get("note") or (auth_note or ("inline --allow-edited" if allow_edited else ""))
+    else:
+        source_type = {"raw": "raw", "suspect": "unverified",
+                       "rejected": "processed_unlicensed"}[verdict]
+        note = ""
     return {"file": file, "ok": True, "kind": kind, "score": round(score, 1),
-            "verdict": verdict, "issues": issues, "metrics": metrics}
+            "verdict": verdict, "source_type": source_type,
+            "license": {"authorized": authorized, "matched": lic_res.get("matched"), "note": note},
+            "issues": issues, "metrics": metrics}
 
 
-def scan_dir(d, strict=False, recursive=False, maxn=200):
+def scan_dir(d, strict=False, recursive=False, maxn=200,
+             lic=None, allow_edited=False, auth_note=None):
     if not os.path.isdir(d):
         return {"ok": False, "error": "目录不存在: %s" % d}
     files = []
@@ -395,8 +494,9 @@ def scan_dir(d, strict=False, recursive=False, maxn=200):
             if os.path.isfile(pp) and os.path.splitext(f)[1].lower() in (IMG_EXT | VID_EXT):
                 files.append(pp)
     files = sorted(files)[:maxn]
-    items = [verify_file(f, strict) for f in files]
-    summary = {"total": len(items), "raw": 0, "suspect": 0, "rejected": 0, "unknown": 0}
+    items = [verify_file(f, strict, lic, allow_edited, auth_note) for f in files]
+    summary = {"total": len(items), "raw": 0, "licensed": 0,
+               "suspect": 0, "rejected": 0, "unknown": 0}
     for it in items:
         v = it.get("verdict", "unknown")
         if v not in summary:
@@ -481,7 +581,11 @@ def main():
             files = pos
             if not files:
                 raise ValueError("verify 需要至少一个文件")
-            res = [verify_file(f, strict) for f in files]
+            lic = load_license(opt.get("license"))
+            allow_edited = bool(opt.get("allow-edited"))
+            note = opt.get("auth-note")
+            auth_note = note if isinstance(note, str) else None
+            res = [verify_file(f, strict, lic, allow_edited, auth_note) for f in files]
             if len(res) == 1:
                 _emit(res[0])
             else:
@@ -493,7 +597,11 @@ def main():
             strict = bool(opt.get("strict"))
             rec = bool(opt.get("recursive"))
             maxn = int(opt.get("max", 200))
-            _emit(scan_dir(d, strict, rec, maxn))
+            lic = load_license(opt.get("license"))
+            allow_edited = bool(opt.get("allow-edited"))
+            note = opt.get("auth-note")
+            auth_note = note if isinstance(note, str) else None
+            _emit(scan_dir(d, strict, rec, maxn, lic, allow_edited, auth_note))
         elif cmd == "plan":
             bpm = float(opt.get("bpm"))
             duration = float(opt.get("duration"))
