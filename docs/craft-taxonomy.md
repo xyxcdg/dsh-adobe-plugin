@@ -198,3 +198,11 @@
 ⇒ **定案**：`color.grade` 的 `saturation` 一律通过新加 `ADBE Vibrance` 的 property 2（饱和度）实现，matchName `ADBE Vibrance-0002` 兜底；`ADBE HUE SATURATION` 主饱和度**从生产路径移除**（保留的只可能是同会话内兜底，且已不使用）。
 端到端验收（走真实 `buildStepsCode` 管线）：build→save→open 重开后 `ADBE Vibrance {1:0, 2:35}`、`Brightness&Contrast {1:5,2:10}`、`Tint {3:30}` 全部保持原值，`failed=0`。
 `ADBE Brightness & Contrast`(1 亮度/2 对比度) 与 `ADBE Tint`(2 映射色/3 数量) 本就落盘，实测一致。
+
+
+## Bilibili / Douyin 学习记录（2026-12-27）
+- B 站 BV1By4y1B7R4 视频 9 集：3D图片转场 / 粒子科技转场 / 三种创意转场 / AE旋转扭曲转场 / AE炫酷转场 / 擦除转场 / AE线条转场 / 镜头拉伸转场 / 图形转场（tags: AE教程/转场）
+- B 站 BV1dt4y1V7zm 平滑过渡拉镜；BV1k84y1y77z 常见转场保姆教程；BV1RJxf69EwC 剪辑必学三大转场
+- 抖音 #ae剪辑教程 话题：969.7 万次播放 / 1092 人参与（页面数据）
+- 落地：transition.wipe / transition.flip3d / transition.twist（46→49）；真实 AE 链 failed=0，工程重开回读蒙版/旋转/缩放关键帧
+- 边界：B 站这些视频无 CC 字幕（字幕接口返 0），内容来自分 P 标题+标签；没有下载/转存视频

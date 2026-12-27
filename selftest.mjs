@@ -55,7 +55,7 @@ async function main() {
   try {
     const act = await import('./lib/actions.js');
     const list = act.listActions();
-    check('动作数 = 46', list.length === 46, list.length);
+    check('动作数 = 49', list.length === 49, list.length);
     check('助手函数已内置', act.HELPERS.includes('__targetComp') && act.HELPERS.includes('__pickLayers'));
     const missingTpl = act.ACTIONS.filter((a) => !fs.existsSync(path.join(act.ACTION_DIR, a.file)));
     check('全部模板文件齐全', missingTpl.length === 0, missingTpl.map((a) => a.file).join(','));
@@ -118,4 +118,6 @@ main().catch((e) => {
   process.stdout.write('selftest 崩溃: ' + ((e && e.stack) || e) + '\n');
   process.exit(1);
 });
+
+
 

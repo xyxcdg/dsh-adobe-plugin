@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-纯工具插件（**无前端/无 HTTP 路由**）：宿主半注册 **13 个工具** —— AE 高层动作库（46 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）**。
+纯工具插件（**无前端/无 HTTP 路由**）：宿主半注册 **13 个工具** —— AE 高层动作库（49 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）**。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | 执行任意 ExtendScript | ✅ | ✅ | ✅ | AE: `AfterFX.exe -noui -r`；PS: COM `Photoshop.Application.DoJavaScript`；PR: pymiere CEP 桥 |
 | 返回值/结果回传 | ✅ | ✅ | ✅ | ExtendScript `File` 写 UTF-8 JSON 信封 / DoJavaScript 返回串 |
-| **AE 高层动作库（46 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
+| **AE 高层动作库（49 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
 | **PR 高层动作（8 个，JSON 参数）** | — | — | ✅ | `lib/pr-actions/*.jsx` + `lib/pr-actions.js`，pymiere 驱动 |
 | **手法复刻（视频 → 反推手法 → 1:1 重建 → 存模板）** | ✅ | — | — | `lib/replicate.js` + `scripts/replicate-analyze.py`（ffmpeg/numpy 量化节奏/卡点/色弧/闪光） |
 | **多动作串联（一次 AE 启动跑完整链）** | ✅ | — | — | `steps:[{name,params}]`，每步独立 try + 遇错即停开关 |
@@ -26,7 +26,7 @@
 | 命令行驱动 | ✅ | ✅ | ✅ | `node cli.mjs ...` |
 | 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-pr-actions.mjs` + `node verify-replicate.mjs` |
 
-### AE 高层动作（46 个，`adobe_ae_action` / `node cli.mjs actions`）
+### AE 高层动作（49 个，`adobe_ae_action` / `node cli.mjs actions`）
 
 | 动作 | 作用 | 关键参数 |
 |---|---|---|
@@ -58,6 +58,18 @@
 | `camera.rig` | 3D 相机 + 空对象控制架（自动 lookAt） | zoom、position、target、controller |
 
 除 `comp.create` 外都要给 `comp`（名或 id），并用 `layers:[...]` 或 `all:true` 指定作用范围 —— **无界面模式没有选中图层，不会替你猜**。参数不全时宿主侧预检直接拒（几十毫秒），不会白等 AE 冷启动。`dryRun:true` 只校验不启动。
+
+### B站/抖音学习批（2026-12-27，动作 46→49）
+
+针对 B 站转场教程的分集内容（3D图片转场 / 旋转扭曲 / 擦除转场 / 镜头拉伸 / 线条 / 图形）与抖音 #ae剪辑教程 话题，补 3 个转场动作：
+
+| 动作 | 作用 | 关键参数 |
+|---|---|---|
+| `transition.wipe` | 擦除转场：矩形蒙版路径关键帧沿方向扫过 | `times`、`direction`、`duration`、`feather` |
+| `transition.flip3d` | 3D 翻转：图层绕 Y/X 轴翻 0→90° 或 90→0° | `times`、`axis`、`angle`、`direction`、`duration` |
+| `transition.twist` | 旋转扭曲（替代路线）：旋转+纵向压扁+回弹，可选 Echo 残影 | `times`、`turns`、`squeeze`、`duration`、`echo` |
+
+实测（AE 2025，重开工程回读）：`ballA` 2 个蒙版各 2 个路径关键帧、羽化 10px；`cardB` 三条 3D 旋转 Y 键、1.2s 处 45°；`ballC` 旋转中点缩放 [135,30,100]。液化/网格/贝塞尔扭曲无法脚本写控制网格，`transition.twist` 明确标注为旋转+压扁替代。
 
 ### 学习批（2026-12-27，动作 42→46）
 
@@ -293,7 +305,7 @@ node cli.mjs ps-script D:\work\hello.jsx
 node cli.mjs ae-render D:\work\a.aep --comp Main --output D:\out\main.mp4
 node cli.mjs run pr D:\work\hello.jsx
 
-node cli.mjs actions                                  # 列 46 个动作与参数
+node cli.mjs actions                                  # 列 49 个动作与参数
 node cli.mjs action comp.create --params '{"name":"T","width":1920,"height":1080}'
 node cli.mjs action --steps @chain.json --project D:\work\a.aep --save
 node cli.mjs inspect --project D:\work\a.aep --comp Main --depth 3
@@ -369,7 +381,7 @@ dsh-adobe-plugin/
 ├─ index.js                # 宿主半：仅注册工具（无 HTTP 路由）
 ├─ lib/core.js             # 全部宿主逻辑（检测/执行/动作/检查/渲染/工具定义）
 ├─ lib/actions.js          # 动作注册表 + 参数校验 + 脚本体组装 + ExtendScript 助手
-├─ lib/actions/*.jsx       # 46 个 AE 动作模板（可直接编辑，按 mtime 热读）
+├─ lib/actions/*.jsx       # 49 个 AE 动作模板（可直接编辑，按 mtime 热读）
 ├─ lib/pr-actions.js       # PR 动作注册表 + 校验 + 脚本体组装
 ├─ lib/pr-actions/*.jsx    # 8 个 PR 动作模板（pymiere 内执行）
 ├─ lib/replicate.js        # 复刻引擎（analyze/rebuild/save/list）
@@ -459,6 +471,8 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 - **文本 animator 白名单 / `setValueAtTime` / 图层顺序**：见第五节。
 - **去水印只能在源级做**：用 `delogo` 或换干净素材；裁切 + 环形位移滤镜无法真正去掉角落 UP 主水印。
 - **验收判据**：`ffprobe` 读规格（时长 / 分辨率 / 帧率 / 音轨）+ 抽帧拼 contact sheet 人眼核，缺一不算通过；命令行退出码、页面 200 都不能当成片合格的证据。
+
+
 
 
 

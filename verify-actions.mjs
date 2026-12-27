@@ -20,7 +20,7 @@ function parses(code) {
 }
 
 // 1. 清单完整性
-ok('动作数 = 46', ACTIONS.length === 46, `实际 ${ACTIONS.length}`);
+ok('动作数 = 49', ACTIONS.length === 49, `实际 ${ACTIONS.length}`);
 for (const a of ACTIONS) {
   const f = path.join(ACTION_DIR, a.file);
   ok(`模板存在 ${a.name}`, fs.existsSync(f), f);
@@ -77,6 +77,9 @@ const sampleParams = {
   'time.ramp': { all: true, fast: 2, slow: 0.25, rampSec: 0.4 },
   'transition.whip': { all: true, times: [1], direction: 'right', duration: 0.3 },
   'rig.joints': { joints: [{ name: 'root', x: 100, y: 100 }, { name: 'arm', x: 120, y: 90, parent: 'root', rotations: [{ t: 0, deg: 0 }, { t: 1, deg: 30 }] }] },
+  'transition.wipe': { all: true, times: [1], direction: 'right', duration: 0.35, feather: 8 },
+  'transition.flip3d': { all: true, times: [1], axis: 'y', angle: 90, duration: 0.4 },
+  'transition.twist': { all: true, times: [1], turns: 0, squeeze: 0.3, duration: 0.45 },
 };
 for (const a of ACTIONS) {
   const p = sampleParams[a.name];
@@ -187,5 +190,6 @@ ok('P0-1: cadence 采样 < 全帧（抽样不吞帧）', qcSrc.includes('contact
 console.log(rows.join('\n'));
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'}  ${pass}/${pass + fail}  checks, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
+
 
 

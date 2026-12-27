@@ -1,0 +1,136 @@
+{
+  "timeoutMs": 240000,
+  "project": "C:\\Users\\33848\\.deepseekharness\\dsh-adobe-plugin\\tmp\\transitions-20261227.aep",
+  "quit": true,
+  "steps": [
+    {
+      "name": "comp.create",
+      "params": {
+        "name": "TMAIN",
+        "frameRate": 60,
+        "duration": 4,
+        "width": 1280,
+        "height": 720,
+        "bgColor": [
+          10,
+          14,
+          28
+        ]
+      }
+    },
+    {
+      "name": "shape.create",
+      "params": {
+        "name": "ballA",
+        "size": [
+          240,
+          240
+        ],
+        "position": [
+          640,
+          360
+        ],
+        "shape": "ellipse",
+        "fill": true,
+        "comp": "TMAIN",
+        "fillColor": [
+          255,
+          200,
+          120
+        ]
+      }
+    },
+    {
+      "name": "shape.create",
+      "params": {
+        "name": "cardB",
+        "size": [
+          260,
+          180
+        ],
+        "position": [
+          320,
+          360
+        ],
+        "shape": "rect",
+        "fill": true,
+        "comp": "TMAIN",
+        "fillColor": [
+          120,
+          200,
+          255
+        ]
+      }
+    },
+    {
+      "name": "shape.create",
+      "params": {
+        "name": "ballC",
+        "size": [
+          180,
+          180
+        ],
+        "position": [
+          960,
+          360
+        ],
+        "shape": "ellipse",
+        "fill": true,
+        "comp": "TMAIN",
+        "fillColor": [
+          180,
+          255,
+          150
+        ]
+      }
+    },
+    {
+      "name": "transition.wipe",
+      "params": {
+        "times": [
+          0.5,
+          2.0
+        ],
+        "feather": 10,
+        "comp": "TMAIN",
+        "layers": [
+          "ballA"
+        ],
+        "direction": "right",
+        "duration": 0.35
+      }
+    },
+    {
+      "name": "transition.flip3d",
+      "params": {
+        "times": [
+          1.0
+        ],
+        "angle": 90,
+        "direction": "in",
+        "comp": "TMAIN",
+        "layers": [
+          "cardB"
+        ],
+        "axis": "y",
+        "duration": 0.4
+      }
+    },
+    {
+      "name": "transition.twist",
+      "params": {
+        "squeeze": 0.3,
+        "times": [
+          1.5
+        ],
+        "comp": "TMAIN",
+        "layers": [
+          "ballC"
+        ],
+        "turns": 0,
+        "echo": true,
+        "duration": 0.45
+      }
+    }
+  ]
+}

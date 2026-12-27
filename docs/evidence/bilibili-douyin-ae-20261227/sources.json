@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-27",
+  "sources": {
+    "bilibili": [
+      { "bvid": "BV1By4y1B7R4", "title": "【AE教程】视频转场还不会？这些转场不看就很亏！", "pages": ["3D图片转场","粒子科技转场","三种创意转场","AE旋转扭曲转场","AE炫酷转场","擦除转场","AE线条转场","镜头拉伸转场","图形转场"], "tags": ["AE教程","转场"], "owner": "comfyui基础教程", "view": 86927 },
+      { "bvid": "BV1dt4y1V7zm", "title": "【ae教程】平滑过渡转场效果（丝滑小技巧拉镜）", "tags": ["AE","特效","视频后期","漫剪"], "owner": "happy底dog", "view": 53146 },
+      { "bvid": "BV1k84y1y77z", "title": "【ae教学】ae常见转场 保姆及教程", "tags": ["AE","教程"], "owner": "空对象呀", "view": 34378 },
+      { "bvid": "BV1RJxf69EwC", "title": "剪辑必学三大转场～", "tags": ["剪辑","转场教程"], "owner": "小白学剪辑-干货分享", "view": 86384 }
+    ],
+    "douyin": { "hashtag": "ae剪辑教程", "hashtagId": "1746256258409483", "viewCount": 9696682, "userCount": 1092, "note": "页面数据，视频标题未含在静态 HTML 中" }
+  },
+  "landed_actions": ["transition.wipe", "transition.flip3d", "transition.twist"],
+  "live_verification": {
+    "aep": "transitions-20261227.aep",
+    "steps": 7, "failed": 0,
+    "readback": { "ballA_masks": 2, "ballA_maskKeysEach": 2, "ballA_feather": [10,10], "cardB_threeD": true, "cardB_rotYKeys": 2, "cardB_rotY_at_1.2s": 45, "ballC_scaleMid": [135,30,100] }
+  }
+}

@@ -1,9 +1,9 @@
 {
   "name": "@local/adobe",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
-  "description": "Drive Adobe After Effects / Photoshop / Premiere Pro from DSH (AI-controlled ExtendScript + COM + pymiere): 46-action AE library, 8-action PR library, multi-step chains, project open/save, read-only inspection, GPU/NVENC hardware encode, AE↔PR↔PS cross-app interop, method-replication templates, and genre directorial presets.",
+  "description": "Drive Adobe After Effects / Photoshop / Premiere Pro from DSH (AI-controlled ExtendScript + COM + pymiere): 49-action AE library, 8-action PR library, multi-step chains, project open/save, read-only inspection, GPU/NVENC hardware encode, AE↔PR↔PS cross-app interop, method-replication templates, and genre directorial presets.",
   "exports": {
     ".": "./index.js",
     "./lib/*": "./lib/*"
@@ -18,4 +18,5 @@
     "bundle": { "patch": "./cordis.patch.yml" }
   }
 }
+
 
