@@ -1,0 +1,27 @@
+[
+  {
+    "file": "..\\..\\..\\.deepseekharness\\dsh-adobe-plugin\\docs\\evidence\\krea2-ab-20261227\\A_light_novel.png",
+    "bytes": 1483176,
+    "sha256": "9F33E70F175828EB113ACBEB1EDEF2375F3CC81872A6E596C5D0CB08347261F0"
+  },
+  {
+    "file": "..\\..\\..\\.deepseekharness\\dsh-adobe-plugin\\docs\\evidence\\krea2-ab-20261227\\B_crisp.png",
+    "bytes": 1331393,
+    "sha256": "2B5CBE77EBC65839352AC2E001B0EE583F86418411475341CFC61B819B8E55C1"
+  },
+  {
+    "file": "..\\..\\..\\.deepseekharness\\dsh-adobe-plugin\\docs\\evidence\\ae-actions-20261227.aep",
+    "bytes": 245186,
+    "sha256": "835A18C1E4D0D5B0DFD1ADA600B3FA60197DA2057C3EC184564FEF87B97BB604"
+  },
+  {
+    "file": "..\\..\\..\\.deepseekharness\\dsh-adobe-plugin\\docs\\evidence\\frame-learn-iris-moonlit-v4\\summary.json",
+    "bytes": 3510,
+    "sha256": "8A9EC8768B9C7802F7F258ED1DDD46D51B00D2C5B688F049779E48DEFDCA5FE9"
+  },
+  {
+    "file": "..\\..\\..\\.deepseekharness\\dsh-adobe-plugin\\docs\\evidence\\frame-learn-iris-moonlit-v4\\frame_stats.csv",
+    "bytes": 26530,
+    "sha256": "77F0C270CB207767A2E23E93922ACB292FC8F24C3DD563E1B9DB63337A48115B"
+  }
+]

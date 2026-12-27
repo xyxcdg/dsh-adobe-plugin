@@ -1,0 +1,214 @@
+{
+  "video": "C:\\Users\\33848\\Pictures\\傻鱼生图\\iris_moonlit_puppet_v4_1080p60.mp4",
+  "width": 1920,
+  "height": 1080,
+  "codec": "h264",
+  "fps": 60.0,
+  "decoded_frames": 480,
+  "duration_sec": 8.0,
+  "metrics_scale": [
+    320,
+    180
+  ],
+  "roi_norm": [
+    0.58,
+    0.1,
+    0.12,
+    0.1
+  ],
+  "hold_threshold": 0.0583,
+  "hold_threshold_mode": "auto:median+3*MAD",
+  "diff_stats": {
+    "median": 0.033,
+    "mad": 0.009,
+    "p90": 0.051,
+    "p99": 0.063,
+    "max": 0.136
+  },
+  "held_frames": 471,
+  "held_ratio": 0.9812,
+  "new_pictures": 9,
+  "effective_picture_rate_fps": 1.125,
+  "picture_len_hist": {
+    "4": 1,
+    "7+": 8
+  },
+  "drift": {
+    "total": 17.08,
+    "threshold": 0.6,
+    "meaningful_changes": 27,
+    "changes_per_sec": 3.375,
+    "key_frames": [
+      0,
+      17,
+      33,
+      51,
+      71,
+      89,
+      104,
+      118,
+      133,
+      151,
+      169,
+      188,
+      205,
+      221,
+      237,
+      253,
+      272,
+      293,
+      313,
+      329,
+      346,
+      361,
+      381,
+      401,
+      421,
+      440,
+      456,
+      471
+    ]
+  },
+  "longest_holds": [
+    {
+      "start": 120,
+      "t": 2.0,
+      "shown": 120
+    },
+    {
+      "start": 360,
+      "t": 6.0,
+      "shown": 120
+    },
+    {
+      "start": 0,
+      "t": 0.0,
+      "shown": 97
+    },
+    {
+      "start": 240,
+      "t": 4.0,
+      "shown": 73
+    },
+    {
+      "start": 321,
+      "t": 5.35,
+      "shown": 39
+    },
+    {
+      "start": 97,
+      "t": 1.617,
+      "shown": 12
+    },
+    {
+      "start": 313,
+      "t": 5.217,
+      "shown": 8
+    },
+    {
+      "start": 113,
+      "t": 1.883,
+      "shown": 7
+    },
+    {
+      "start": 109,
+      "t": 1.817,
+      "shown": 4
+    }
+  ],
+  "diff_peaks": [
+    {
+      "frame": 120,
+      "t": 2.0,
+      "diff": 0.131
+    },
+    {
+      "frame": 240,
+      "t": 4.0,
+      "diff": 0.136
+    },
+    {
+      "frame": 360,
+      "t": 6.0,
+      "diff": 0.113
+    }
+  ],
+  "band_activity_spans": [
+    {
+      "f0": 0,
+      "f1": 479,
+      "t0": 0.0,
+      "t1": 7.983
+    }
+  ],
+  "frames": [
+    {
+      "frame": 0,
+      "t": 0.0,
+      "diff": 0.0,
+      "roi_diff": 0.0,
+      "hold": 0
+    },
+    {
+      "frame": 97,
+      "t": 1.6167,
+      "diff": 0.064,
+      "roi_diff": 1.142,
+      "hold": 0
+    },
+    {
+      "frame": 109,
+      "t": 1.8167,
+      "diff": 0.062,
+      "roi_diff": 0.758,
+      "hold": 0
+    },
+    {
+      "frame": 113,
+      "t": 1.8833,
+      "diff": 0.059,
+      "roi_diff": 0.495,
+      "hold": 0
+    },
+    {
+      "frame": 120,
+      "t": 2.0,
+      "diff": 0.131,
+      "roi_diff": 0.473,
+      "hold": 0
+    },
+    {
+      "frame": 240,
+      "t": 4.0,
+      "diff": 0.136,
+      "roi_diff": 0.381,
+      "hold": 0
+    },
+    {
+      "frame": 313,
+      "t": 5.2167,
+      "diff": 0.066,
+      "roi_diff": 1.568,
+      "hold": 0
+    },
+    {
+      "frame": 321,
+      "t": 5.35,
+      "diff": 0.063,
+      "roi_diff": 1.257,
+      "hold": 0
+    },
+    {
+      "frame": 360,
+      "t": 6.0,
+      "diff": 0.113,
+      "roi_diff": 0.363,
+      "hold": 0
+    }
+  ],
+  "contact_sheet": {
+    "path": "C:\\Users\\33848\\.deepseekharness\\dsh-adobe-plugin\\docs\\evidence\\frame-learn-iris-moonlit-v4\\contact_sheet.jpg",
+    "every_frames": 10,
+    "cols": 8
+  }
+}

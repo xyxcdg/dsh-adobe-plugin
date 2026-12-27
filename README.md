@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-纯工具插件（**无前端/无 HTTP 路由**）：宿主半注册 **13 个工具** —— AE 高层动作库（42 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）**。
+纯工具插件（**无前端/无 HTTP 路由**）：宿主半注册 **13 个工具** —— AE 高层动作库（46 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）**。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | 执行任意 ExtendScript | ✅ | ✅ | ✅ | AE: `AfterFX.exe -noui -r`；PS: COM `Photoshop.Application.DoJavaScript`；PR: pymiere CEP 桥 |
 | 返回值/结果回传 | ✅ | ✅ | ✅ | ExtendScript `File` 写 UTF-8 JSON 信封 / DoJavaScript 返回串 |
-| **AE 高层动作库（42 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
+| **AE 高层动作库（46 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
 | **PR 高层动作（8 个，JSON 参数）** | — | — | ✅ | `lib/pr-actions/*.jsx` + `lib/pr-actions.js`，pymiere 驱动 |
 | **手法复刻（视频 → 反推手法 → 1:1 重建 → 存模板）** | ✅ | — | — | `lib/replicate.js` + `scripts/replicate-analyze.py`（ffmpeg/numpy 量化节奏/卡点/色弧/闪光） |
 | **多动作串联（一次 AE 启动跑完整链）** | ✅ | — | — | `steps:[{name,params}]`，每步独立 try + 遇错即停开关 |
@@ -26,7 +26,7 @@
 | 命令行驱动 | ✅ | ✅ | ✅ | `node cli.mjs ...` |
 | 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-pr-actions.mjs` + `node verify-replicate.mjs` |
 
-### AE 高层动作（42 个，`adobe_ae_action` / `node cli.mjs actions`）
+### AE 高层动作（46 个，`adobe_ae_action` / `node cli.mjs actions`）
 
 | 动作 | 作用 | 关键参数 |
 |---|---|---|
@@ -58,6 +58,59 @@
 | `camera.rig` | 3D 相机 + 空对象控制架（自动 lookAt） | zoom、position、target、controller |
 
 除 `comp.create` 外都要给 `comp`（名或 id），并用 `layers:[...]` 或 `all:true` 指定作用范围 —— **无界面模式没有选中图层，不会替你猜**。参数不全时宿主侧预检直接拒（几十毫秒），不会白等 AE 冷启动。`dryRun:true` 只校验不启动。
+
+### 学习批（2026-12-27，动作 42→46）
+
+| 动作 | 作用 | 关键参数 |
+|---|---|---|
+| `text.wave` | 逐字动态：波浪 / 抖动 / 弹跳（Text Animator + `textIndex` 表达式） | `preset`、`amp`、`freq`、`stagger` |
+| `time.ramp` | 速度坡道（快-慢-快）：速度点积分成时间重映射关键帧 | `speeds:[{t,speed}]`，或 `fast/slow/rampSec` |
+| `transition.whip` | 甩镜：位移冲刺 + 定向模糊脉冲 + 两端淡出 | `times`、`direction`、`distance`、`duration`、`peakBlur` |
+| `rig.joints` | 木偶关节 rig：null 关节链 + 父子绑定 + 姿态关键帧 | `joints:[{name,x,y,parent?,rotations?}]`、`attach` |
+
+实测边界（AE 2025，headless）：
+- **Puppet Pin 不能由脚本创建**：`ADBE FreePin3` 可加进效果栈，但 `ARAP Group` 下没有 pin 可加，无 createPin API。`rig.joints` 是 null 关节 + 父子链的替代路线，不冒充网格变形。
+- 定向模糊在本机的 matchName 是 `ADBE Motion Blur`（`ADBE Directional Blur` 不存在）。
+- 时间重映射只对预合成/素材层可开（纯色/文字/空对象 `canSetTimeRemapEnabled=false`）；先保留原有首尾键、追加新键后再删多余键。
+- `time.ramp` 的关键帧回读需在保存工程重开后读 `ADBE Time Remapping`；引擎自带的 verify 快照现已纳入 timeRemap。
+
+
+
+### PR 高层动作（8 个，`adobe_pr_action`）
+
+| 动作 | 作用 | 关键参数 |
+|---|---|---|
+| `seq.info` | 读当前序列信息（名称/尺寸/帧率/时长/轨道） | — |
+| `seq.markers` | 批量加序列标记 | times 或 markers[{time,comment}] |
+| `beat.markers` | 按 BPM 自动铺节拍标记 | bpm、offset、duration |
+| `seq.build` | 新建序列 | name、width、height、fps |
+| `seq.place` | 把素材按计划铺到时间线（逐条 in/out） | items[{path,in,out,start,track}] |
+| `seq.autocut` | 按节拍点自动切分/排列素材 | clips、cutEvery、bpm |
+| `seq.transition` | 批量加转场（qe DOM，版本敏感） | kind、duration、targets |
+| `seq.export` | 序列导出到文件 | output、preset |
+
+### 手法复刻（`adobe_replicate`）
+
+把一条参考视频交给 agent，反推出它的**可量化手法档案**，再在 AE 里 1:1 搭成合成，并把档案存成可复用模板：
+
+```
+# 1) 分析：反推节奏/卡点/闪光/色弧/镜头表 → 手法档案 profile.json
+adobe_replicate({ action: 'analyze', video: 'D:/ref/REF.mp4', out: 'D:/work/ref_profile.json' })
+
+# 2) 重建：按档案 + 一组原始素材，在 AE 里搭出 1:1 合成（生成独立 build.jsx，可直接跑）
+adobe_replicate({ action: 'rebuild', profilePath: 'D:/work/ref_profile.json',
+                  clipsDir: 'D:/素材/raw', compName: '复刻_REF', grade: true, vibrance: 25 })
+
+# 3) 存模板：档案 + README + build.jsx 落到 state/replicate-templates/<label>_<stamp>/
+adobe_replicate({ action: 'save', profilePath: 'D:/work/ref_profile.json' })
+
+# 4) 列模板
+adobe_replicate({ action: 'list' })
+```
+
+档案包含：`media`（时长/帧率/分辨率）、`rhythm`（cpm@{0.10/0.20/0.30/0.40}、镜头间隔分布、频闪比、最长镜、镜头时长直方）、`audio`（BPM、8 段能量）、`beatAlign`（节拍命中率与周期）、`color`（亮度/饱和/色相 8 段弧、白闪时刻、黑白段）、`technique`（节奏标签、剪辑风格、能量曲线、色彩基调、建议切镜间隔）、`shotPlan`（逐镜 start/end/dur）。重建时自动铺镜头、加白闪转场、「」底部字幕、Vibrance 调色层。
+
+
 
 
 ### PR 高层动作（8 个，`adobe_pr_action`）
@@ -214,7 +267,7 @@ dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-
 - `adobe_gpu { action: 'status'|'remux', input?, output?, encoder?: 'h264'|'hevc'|'av1', quality?, delogo?: {x,y,w,h}, scale? }` — **GPU 硬件转码**：status=探测本机 GPU 与 NVENC 支持；remux=用显卡硬编转封装/压缩，可挂 `delogo` 去水印，硬编不可用时自动回落 libx264/libx265
 - `adobe_interop { action: 'plan'|'psd2ae'|'ae2pr'|'pr2ae', psdPath?, mediaPath?, seqName?, project?, save? }` — **跨程序联动**：plan=返回能力矩阵；psd2ae=PSD 分层导入 AE 合成；ae2pr=把渲染中间件导入 PR 建序列；pr2ae=PR 导出素材回 AE（动态链接无脚本 API，故走渲染中间件）
 - `adobe_genre { action: 'list'|'preset', genre?: 'ad'|'red_promo'|'tragedy', comp?, intensity? }` — **类型片导演预设（AI 剪辑师）**：list=列可用类型；preset=按类型（广告创意/红色宣传/悲剧）给出 AE 动作链 `plan` + 需人工补参数的 `manual` 桶 + 质检 `checks`
-- `adobe_ae_qc { project, comp?, compIndex?, startFrame?, endFrame?, frameStep?, omTemplate?, timeoutMs? }` — **成片闭环质检**：渲染→抽帧→打分→归因，返回黑帧/冻帧/亮度跳变/饱和度/字幕带结构化报告与联系表
+- `adobe_ae_qc { project?, video?, comp?, compIndex?, startFrame?, endFrame?, frameStep?, omTemplate?, timeoutMs?, roi?: {x,y,w,h}, samples?: (number | {t,label})[] }` — **成片闭环质检**：`project` 现渲→分析；`video` 直接质检已有成片（不启动 AE）。返回黑帧/冻帧/亮度/饱和度/字幕带 + `analysis.motion`（全画幅逐帧差分）与可选 `analysis.roi_motion`、`issues` 分级、`source.sha256`/`bytes` 交付证据、`artifacts`（联系表/等距帧/指定时间带标签帧）。详见下方「成片质检」
 - `adobe_native { action: 'probe'|'scan'|'verify'|'plan', target?, paths?, dir?, strict?, recursive?, max?, bpm?, offset?, duration?, beatStep?, sources?, license?, allowEdited?, authNote? }` — **原生+已授权成品剪辑**：probe=ffprobe 规格；scan=目录原始性+授权体检+汇总；verify=判定 raw/licensed/suspect/rejected 并给可解释扣分；plan=BPM→beat 网格切点（`cutTimes` 直喂 `pr.seq.autocut`、`clips` 喂 `pr.seq.place`）。授权用 `license`（清单 json 路径）或 `allowEdited` 显式声明，命中→`licensed`/`authorized_derivative` 并在 `license:{authorized,matched,note}` 留痕
 
 示例（AI 直接调用）：
@@ -240,14 +293,30 @@ node cli.mjs ps-script D:\work\hello.jsx
 node cli.mjs ae-render D:\work\a.aep --comp Main --output D:\out\main.mp4
 node cli.mjs run pr D:\work\hello.jsx
 
-node cli.mjs actions                                  # 列 42 个动作与参数
+node cli.mjs actions                                  # 列 46 个动作与参数
 node cli.mjs action comp.create --params '{"name":"T","width":1920,"height":1080}'
 node cli.mjs action --steps @chain.json --project D:\work\a.aep --save
 node cli.mjs inspect --project D:\work\a.aep --comp Main --depth 3
 node cli.mjs action prop.ease --params @p.json --dry-run   # 只校验，不启动 AE
 node cli.mjs native plan --bpm 120 --beat-step 2 --duration 60 --sources a.mp4,b.mp4
 node cli.mjs native scan --dir D:\素材\动画原帧 --recursive --strict
+
+# 成片质检：已有成片直接验（不启动 AE），ROI 为归一化 x,y,w,h，samples 可带标签
+node cli.mjs qc D:\out\main.mp4 --roi 0.58,0.10,0.12,0.10 `
+  --samples "1.60:open,1.63:half,1.70:closed,1.80:half,1.86:open" --out report.json
+# 现渲再质检
+node cli.mjs qc --project D:\work\a.aep --comp Main --roi 0.25,0.15,0.5,0.4 --out report.json
 ```
+
+### 成片质检（`adobe_ae_qc` / `node cli.mjs qc`）
+
+- **两种输入**：`project`（.aep，经 aerender 渲染后分析）或 `video`（已有视频直接分析，机器没装 AE 也能用）。两者同时给时以 `video` 为准，不启动 AE。
+- **报告结构**：`source { video, sha256, bytes, rendered }`、`render { avi, bytes, elapsedS, args }`、`analysis { frames, fps, duration, width, height, black_segments, frozen_segments, luma, saturation, motion, roi_motion, bottom_band, issues, degraded, degraded_reasons }`、`artifacts { contactSheet, frames, samples, workDir }`、`summary { verdict, high, medium, low, line }`。`source.sha256` 按分块流式计算，可直接对交付文件 `sha256sum` 复核。
+- **静态背景 + 局部动作 ≠ 冻帧**：`blackdetect` / `freezedetect` 只给初筛；`issues` 里每条 `frozen_frame` 会用 `tblend=difference` 的逐帧亮度差分复核该时间段。传了 `roi`（归一化 `{x,y,w,h}`，左上角起点）时用 ROI 时间段内的差分最大值复核（更容易看见脸上/手部的小动作），否则用全画幅；最大值超过 `0.8` 判为 local motion，`frozen_frame` 降为 `low` 并在 `note` 注明「freezedetect 误报」。真死帧 `duration > 1s` 记 `high`、≤1s 记 `medium`。`freezedetect` 对一直冻到片尾的段只报 `freeze_start`，报告会用探针时长补齐 `freeze_end` / `duration`。
+- **阈值口径**：`0.8` 是 8bit `YAVG` 差分经验阈值。画面大面积不动、只有很小区域在眨眼/动嘴时，全画幅的 `motion.max` 可能远小于 0.8（实测素材全画幅 max 0.25、ROI max 2.49）——这时要看 `roi_motion.max` / `roi_motion.active_ratio` 或传紧贴动作区域的 `roi`，不要只凭全画幅 `active_ratio` 下结论。`active_threshold` 字段随报告返回。
+- **指定时间带标签抽帧**：`samples` 最多 12 项，元素可为秒数（标签默认为 `<t>s`）或 `{t, label}`。优先用 drawtext 把标签烧进左上角（`labeled:true`）；字体全部不可用或 drawtext 失败时回退为无标注抽帧，并如实记 `labeled:false` 与 `label_error`。抽帧本身已缓存到本次 `artifacts.workDir`，不会因为要看中间帧而重渲染。
+- **退化不判绿**：饱和、字幕带、联系表、运动画像（及已请求的 ROI 动作）任一项缺失都会进 `degraded_reasons`，此时 `summary.verdict` 不会给出「通过」。
+- **回归自检**：`node verify-qc.mjs` 会用 ffmpeg 生成两段小夹具（全静止灰屏 vs 静态背景 + 移动小块）并核对真冻帧高严重度、ROI 局部动作检出、带标签抽帧与 `source.sha256` 一致性。需要本机 ffmpeg。
 
 ### 3) 自检
 ```powershell
@@ -258,6 +327,7 @@ node verify-actions.mjs                            # AE 动作库静态自检（
 node verify-pr-actions.mjs                         # PR 动作库静态自检（90 项）
 node verify-replicate.mjs                          # 复刻引擎静态自检（26 项）
 node verify-native.mjs                             # 原生素材审计静态自检（28 项，合成图夹具）
+node verify-qc.mjs                                 # 成片质检回归自检（真冻帧/ROI 局部动作/带标签抽帧/sha256，需要 ffmpeg）
 ```
 
 ## 五、ExtendScript 注意事项
@@ -299,7 +369,7 @@ dsh-adobe-plugin/
 ├─ index.js                # 宿主半：仅注册工具（无 HTTP 路由）
 ├─ lib/core.js             # 全部宿主逻辑（检测/执行/动作/检查/渲染/工具定义）
 ├─ lib/actions.js          # 动作注册表 + 参数校验 + 脚本体组装 + ExtendScript 助手
-├─ lib/actions/*.jsx       # 42 个 AE 动作模板（可直接编辑，按 mtime 热读）
+├─ lib/actions/*.jsx       # 46 个 AE 动作模板（可直接编辑，按 mtime 热读）
 ├─ lib/pr-actions.js       # PR 动作注册表 + 校验 + 脚本体组装
 ├─ lib/pr-actions/*.jsx    # 8 个 PR 动作模板（pymiere 内执行）
 ├─ lib/replicate.js        # 复刻引擎（analyze/rebuild/save/list）
@@ -389,3 +459,6 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 - **文本 animator 白名单 / `setValueAtTime` / 图层顺序**：见第五节。
 - **去水印只能在源级做**：用 `delogo` 或换干净素材；裁切 + 环形位移滤镜无法真正去掉角落 UP 主水印。
 - **验收判据**：`ffprobe` 读规格（时长 / 分辨率 / 帧率 / 音轨）+ 抽帧拼 contact sheet 人眼核，缺一不算通过；命令行退出码、页面 200 都不能当成片合格的证据。
+
+
+

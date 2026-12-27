@@ -7,6 +7,8 @@
  *   node cli.mjs ps-script <file.jsx> [--quit] [--timeout ms]
  *   node cli.mjs pr-script <file.jsx> [--timeout ms]
  *   node cli.mjs ae-render <project.aep> [--comp name] [--output path] [--start n] [--end n] [--step n]
+ *   node cli.mjs qc <video.mp4> [--roi x,y,w,h] [--samples 1.2,1.4|1.2:a,1.4:b] [--out report.json]
+ *   node cli.mjs qc --project p.aep [--comp name] ...
  *   node cli.mjs run <ae|ps|pr> <file.jsx> [--quit] [--timeout ms]
  *   node cli.mjs actions                      # 列出 26 个高层动作及参数
  *   node cli.mjs action <name> [--params '<json>'] [--dry-run] [--no-undo] [--quit] [--timeout ms]
@@ -27,6 +29,7 @@ import {
   psRun,
   prRun,
   aeRender,
+  aeQc,
   toolDefinitions,
   log,
 } from './lib/core.js';
@@ -104,6 +107,39 @@ async function main() {
         continueRender: !!opt.continueRender,
         timeoutMs: num(opt.timeout),
       });
+    }
+    case 'qc': {
+      // 两种用法：qc <video> 直接质检成片；qc --project p.aep --comp x 现渲再质检。
+      // samples 支持 "1.2,1.4" 或 "1.2:半闭,1.4:全闭"（后者会在图上打标签）。
+      const args = {};
+      if (pos[0]) args.video = pos[0];
+      if (typeof opt.project === 'string') args.project = opt.project;
+      if (typeof opt.comp === 'string') args.comp = opt.comp;
+      if (opt.compIndex != null) args.compIndex = num(opt.compIndex);
+      if (opt.start != null) args.startFrame = num(opt.start);
+      if (opt.end != null) args.endFrame = num(opt.end);
+      if (opt.step != null) args.frameStep = num(opt.step);
+      if (typeof opt.om === 'string') args.omTemplate = opt.om;
+      if (opt.timeout != null) args.timeoutMs = num(opt.timeout);
+      if (typeof opt.roi === 'string') {
+        const [x, y, w, h] = opt.roi.split(',').map(Number);
+        if ([x, y, w, h].some((v) => !Number.isFinite(v))) throw new Error('--roi 需为 x,y,w,h 四个数字（归一化 0~1）');
+        args.roi = { x, y, w, h };
+      }
+      if (typeof opt.samples === 'string') {
+        args.samples = opt.samples.split(',').filter(Boolean).map((s) => {
+          const i = s.indexOf(':');
+          if (i < 0) return Number(s);
+          const t = Number(s.slice(0, i));
+          return { t, label: s.slice(i + 1) };
+        }).filter((s) => (typeof s === 'number' ? Number.isFinite(s) : Number.isFinite(s.t)));
+      }
+      if (!args.video && !args.project) throw new Error('用法: node cli.mjs qc <video> [--roi x,y,w,h] [--samples 1.2:a,1.4:b] [--no-auto-samples] | qc --project p.aep --comp name');
+      if (opt['auto-samples'] != null && opt['auto-samples'] !== true) args.autoSamples = !/^(0|false|off|no)$/i.test(String(opt['auto-samples']));
+      if (opt['no-auto-samples'] === true) args.autoSamples = false;
+      const r = await aeQc(args);
+      if (typeof opt.out === 'string') fs.writeFileSync(opt.out, JSON.stringify(r, null, 2), 'utf8');
+      return r;
     }
     case 'run': {
       const app = pos[0];
@@ -199,6 +235,8 @@ async function main() {
           'node cli.mjs ps-script <file.jsx> [--quit] [--timeout ms]',
           'node cli.mjs pr-script <file.jsx> [--timeout ms]',
           'node cli.mjs ae-render <project.aep> [--comp name] [--output path] [--start n] [--end n] [--step n]',
+          'node cli.mjs qc <video> [--roi x,y,w,h] [--samples 1.2:a,1.4:b] [--auto-samples|--no-auto-samples] [--out report.json]',
+          'node cli.mjs qc --project p.aep [--comp name] [--start n] [--end n] [--step n] [--om 模板] [--roi x,y,w,h] [--samples 1.2:a,1.4:b] [--out report.json]',
           'node cli.mjs run <ae|ps|pr> <file.jsx> [--quit] [--timeout ms]',
           "node cli.mjs actions",
           "node cli.mjs action <name> [--params '<json>'|--params @file.json] [--dry-run] [--no-undo] [--quit] [--timeout ms]",

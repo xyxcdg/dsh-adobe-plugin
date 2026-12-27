@@ -1,0 +1,36 @@
+[
+  {
+    "name": "ab_krea2_A_lightnovel",
+    "ok": true,
+    "seed": 2026122711,
+    "ms": 42336,
+    "saved": "C:\\Users\\33848\\Pictures\\傻鱼生图\\ab_krea2_A_lightnovel.png",
+    "prompt": "a girl with long dark blue hair, white summer dress, standing in a blue flower field under a full moon, full body visible head to toe, centered composition",
+    "images": [
+      {
+        "name": "2026-12-27T11-42-06-107Z_8d2327fd_0.png",
+        "bytes": 1483176,
+        "url": "/comfyui/api/image?name=2026-12-27T11-42-06-107Z_8d2327fd_0.png",
+        "path": "C:\\Users\\33848\\.deepseekharness\\comfyui-plugin\\state\\gallery\\2026-12-27T11-42-06-107Z_8d2327fd_0.png",
+        "source": "dsh_00003_.png"
+      }
+    ]
+  },
+  {
+    "name": "ab_krea2_B_crisp",
+    "ok": true,
+    "seed": 2026122711,
+    "ms": 57398,
+    "saved": "C:\\Users\\33848\\Pictures\\傻鱼生图\\ab_krea2_B_crisp.png",
+    "prompt": "a girl with long dark blue hair, white summer dress, standing in a blue flower field under a full moon, full body visible head to toe, centered composition, sharp focus throughout, crisp clean lineart, detailed background, no depth of field, no bokeh, anatomically correct, well-proportioned body, correct limb count, natural balanced pose, symmetrical limbs, coherent anatomy, clean cel shading",
+    "images": [
+      {
+        "name": "2026-12-27T11-43-03-633Z_6c08ac23_0.png",
+        "bytes": 1331393,
+        "url": "/comfyui/api/image?name=2026-12-27T11-43-03-633Z_6c08ac23_0.png",
+        "path": "C:\\Users\\33848\\.deepseekharness\\comfyui-plugin\\state\\gallery\\2026-12-27T11-43-03-633Z_6c08ac23_0.png",
+        "source": "dsh_00004_.png"
+      }
+    ]
+  }
+]

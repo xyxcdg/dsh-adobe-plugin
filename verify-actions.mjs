@@ -20,7 +20,7 @@ function parses(code) {
 }
 
 // 1. 清单完整性
-ok('动作数 = 42', ACTIONS.length === 42, `实际 ${ACTIONS.length}`);
+ok('动作数 = 46', ACTIONS.length === 46, `实际 ${ACTIONS.length}`);
 for (const a of ACTIONS) {
   const f = path.join(ACTION_DIR, a.file);
   ok(`模板存在 ${a.name}`, fs.existsSync(f), f);
@@ -73,6 +73,10 @@ const sampleParams = {
   'smooth.retime': { all: true, speed: 50, mode: 'pixelmotion' },
   'keyframe.shape': { all: true, props: ['position'], mode: 'smooth' },
   'fx.glow': { all: true, threshold: 60, radius: 20, intensity: 1.2 },
+  'text.wave': { all: true, preset: 'wave', amp: 18, freq: 1.5, stagger: 0.12 },
+  'time.ramp': { all: true, fast: 2, slow: 0.25, rampSec: 0.4 },
+  'transition.whip': { all: true, times: [1], direction: 'right', duration: 0.3 },
+  'rig.joints': { joints: [{ name: 'root', x: 100, y: 100 }, { name: 'arm', x: 120, y: 90, parent: 'root', rotations: [{ t: 0, deg: 0 }, { t: 1, deg: 30 }] }] },
 };
 for (const a of ACTIONS) {
   const p = sampleParams[a.name];
@@ -117,13 +121,13 @@ ok('工具含 adobe_ae_action', names.includes('adobe_ae_action'));
 ok('工具含 adobe_ae_inspect', names.includes('adobe_ae_inspect'));
 ok('工具含 adobe_replicate', names.includes('adobe_replicate'));
 ok('工具含 adobe_ae_qc', names.includes('adobe_ae_qc'));
-ok('工具数 = 14', toolDefinitions.length === 14, `实际 ${toolDefinitions.length} ${names.join(',')}`);
+ok('工具数 = 15', toolDefinitions.length === 15, `实际 ${toolDefinitions.length} ${names.join(',')}`);
 for (const t of toolDefinitions) {
   ok(`${t.name} schema 有类型`, t.parameters && t.parameters.type === 'object');
   ok(`${t.name} output 是 string schema`, t.output && t.output.schema && t.output.schema.type === 'string');
 }
 const act = toolDefinitions.find((t) => t.name === 'adobe_ae_action');
-ok('adobe_ae_action 的 name 是 enum', !!act.parameters.properties.name.enum && act.parameters.properties.name.enum.length === 42);
+ok('adobe_ae_action 的 name 是 enum', !!act.parameters.properties.name.enum && act.parameters.properties.name.enum.length === ACTIONS.length);
 
 // 8. getAction/listActions 行为
 ok('listActions 返回同样条数', listActions().length === ACTIONS.length);
@@ -183,3 +187,5 @@ ok('P0-1: cadence 采样 < 全帧（抽样不吞帧）', qcSrc.includes('contact
 console.log(rows.join('\n'));
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'}  ${pass}/${pass + fail}  checks, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
+
+

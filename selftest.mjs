@@ -42,6 +42,11 @@ async function main() {
   const defs = typeof toolDefinitions === 'function' ? toolDefinitions() : toolDefinitions;
   const names = defs.map((d) => d.name);
   check('工具数量 >= 8', defs.length >= 8, defs.length);
+  const qcDef = defs.find((d) => d.name === 'adobe_ae_qc');
+  check('adobe_ae_qc 支持 video/roi/samples',
+    !!(qcDef && qcDef.parameters && qcDef.parameters.properties
+      && qcDef.parameters.properties.video && qcDef.parameters.properties.roi && qcDef.parameters.properties.samples && qcDef.parameters.properties.autoSamples)
+    && Array.isArray(qcDef.parameters.required) && qcDef.parameters.required.length === 0);
   for (const want of ['adobe_status', 'adobe_ae_script', 'adobe_ae_render', 'adobe_ae_action', 'adobe_ae_inspect', 'adobe_ps_script', 'adobe_pr_script', 'adobe_run']) {
     check('含工具 ' + want, names.includes(want));
   }
@@ -50,7 +55,7 @@ async function main() {
   try {
     const act = await import('./lib/actions.js');
     const list = act.listActions();
-    check('动作数 = 42', list.length === 42, list.length);
+    check('动作数 = 46', list.length === 46, list.length);
     check('助手函数已内置', act.HELPERS.includes('__targetComp') && act.HELPERS.includes('__pickLayers'));
     const missingTpl = act.ACTIONS.filter((a) => !fs.existsSync(path.join(act.ACTION_DIR, a.file)));
     check('全部模板文件齐全', missingTpl.length === 0, missingTpl.map((a) => a.file).join(','));
@@ -113,3 +118,4 @@ main().catch((e) => {
   process.stdout.write('selftest 崩溃: ' + ((e && e.stack) || e) + '\n');
   process.exit(1);
 });
+
