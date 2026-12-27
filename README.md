@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-纯工具插件（**无前端面板**；另有同源 HTTP 入口，默认前缀 `/adobe`，见 `lib/http.js`）：宿主半注册 **15 个工具** —— AE 高层动作库（64 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）**。
+纯工具插件（**无前端面板**；另有同源 HTTP 入口，默认前缀 `/adobe`，见 `lib/http.js`）：宿主半注册 **16 个工具** —— AE 高层动作库（64 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）** / **CEP 扩展管理（在 Adobe 里装插件）**。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -226,6 +226,36 @@ adobe_replicate({ action: 'list' })
 档案包含：`media`（时长/帧率/分辨率）、`rhythm`（cpm@{0.10/0.20/0.30/0.40}、镜头间隔分布、频闪比、最长镜、镜头时长直方）、`audio`（BPM、8 段能量）、`beatAlign`（节拍命中率与周期）、`color`（亮度/饱和/色相 8 段弧、白闪时刻、黑白段）、`technique`（节奏标签、剪辑风格、能量曲线、色彩基调、建议切镜间隔）、`shotPlan`（逐镜 start/end/dur）。重建时自动铺镜头、加白闪转场、「」底部字幕、Vibrance 调色层。
 
 ## 一之二、GPU 硬件转码 / 跨程序联动 / 类型片预设
+
+### 在 Adobe 里装插件：CEP 扩展管理（`adobe_cep`，2026-12-28 新增，工具 15→16）
+
+`adobe_cep` 管的是「装进 Adobe 自己扩展目录、出现在 AE/PS/PR 的「窗口 > 扩展」菜单里的 CEP 面板插件」——
+与「从外面遥控 Adobe」是两回事。全部只动用户级目录（`%APPDATA%\Adobe\CEP\extensions`），不碰 Program Files。
+
+| action | 作用 | 关键参数 |
+|---|---|---|
+| `list` | 列出用户 + 系统 CEP 扩展（解析 `CSXS/manifest.xml`：id/名称/宿主/版本/是否合法） | — |
+| `status` | 当前 CEP 调试开关（各 `CSXS.n` 的 `PlayerDebugMode`）+ 扩展目录是否存在 | — |
+| `debug` | `apply=true` 把 HKCU 下 `CSXS.6–13` 的 `PlayerDebugMode` 写成 1（未签名扩展必须） | `apply` |
+| `scaffold` | 生成最小可加载 CEP 面板骨架（`CSXS/manifest.xml` + `index.html` + `host.jsx`） | `id`、`name`、`hosts`、`menu`、`size`、`outDir` |
+| `install` | 把本地目录或 `.zip` 装进用户扩展目录（校验 manifest，同名先备份可回滚） | `source`、`id`、`apply:false` 干跑 |
+| `uninstall` | 把扩展移到 `state/cep-backups/<时间戳>/`（`apply=true` 才真移） | `id`、`apply` |
+| `restore` | 把备份目录还原回用户扩展目录 | `backup` |
+
+实现：`lib/cep.js`（纯 Node + `reg.exe` + 系统自带 `tar.exe` 解 zip）。命令行：`node cli.mjs cep <action> [选项]`；
+HTTP：`POST /adobe/tool {name:'adobe_cep', args:{action:'list'}}`（带 `x-adobe: 1` 头）。
+
+**本机实测（2026-12-28）**：
+- `cep list` → 4 个扩展（用户 1 个 PymiereLink + 系统 3 个 Adobe CCX），全部 `valid:true`；
+- `cep status` → 调试开关 8/8 已开（CSXS.6–13 = 1）；
+- `scaffold` → 生成 `com.dsh.adobepanel`（宿主 AEFT/PHXS/PPRO）；`install --apply` → 装到
+  `%APPDATA%\Adobe\CEP\extensions\com.dsh.adobepanel`（3 个文件：manifest 1705B / index.html 1614B / host.jsx 287B）；
+- `uninstall --apply` → 原目录消失、备份落 `state/cep-backups/com.dsh.adobepanel-*`；`restore` → 文件原样回来；
+- `verify-actions.mjs` 413/413、`selftest.mjs` 52/52。
+
+**边界**：CEP 面板要出现在菜单里，需要**重开 Adobe 应用**（扩展在启动时扫描）；未签名扩展依赖 `PlayerDebugMode=1`（已开），
+正式分发可打成 `.zxp` 用扩展管理器安装（未做签名打包）。`install` 只接受带 `CSXS/manifest.xml` 的目录或 zip，
+id 只允许 `[A-Za-z0-9._-]`（拒绝路径穿越）。
 
 这三块是「AI 剪辑师」在工具层的延伸：不只摆图层，还会用显卡、会跨程序搬素材、会按类型出招。
 
@@ -537,6 +567,4 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 - **文本 animator 白名单 / `setValueAtTime` / 图层顺序**：见第五节。
 - **去水印只能在源级做**：用 `delogo` 或换干净素材；裁切 + 环形位移滤镜无法真正去掉角落 UP 主水印。
 - **验收判据**：`ffprobe` 读规格（时长 / 分辨率 / 帧率 / 音轨）+ 抽帧拼 contact sheet 人眼核，缺一不算通过；命令行退出码、页面 200 都不能当成片合格的证据。
-
-
 

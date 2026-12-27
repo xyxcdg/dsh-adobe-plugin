@@ -35,6 +35,7 @@ import {
 } from './lib/core.js';
 import { listActions } from './lib/actions.js';
 import { nativeAction } from './lib/native.js';
+import { cepAction } from './lib/cep.js';
 
 function parseArgs(argv) {
   const pos = [];
@@ -224,6 +225,21 @@ async function main() {
       if (r.status !== 0) throw new Error('clip-quality 失败: ' + ((r.stderr || '') + (r.stdout || '')).slice(-1600));
       try { return JSON.parse(r.stdout); } catch { return { ok: true, raw: r.stdout }; }
     }
+    case 'cep': {
+      const action = pos[0] || 'list';
+      const a = { action };
+      if (typeof opt.source === 'string') a.source = opt.source;
+      if (typeof opt.id === 'string') a.id = opt.id;
+      if (typeof opt.name === 'string') a.name = opt.name;
+      if (typeof opt.version === 'string') a.version = opt.version;
+      if (typeof opt.menu === 'string') a.menu = opt.menu;
+      if (typeof opt.hosts === 'string') a.hosts = opt.hosts.split(',');
+      if (typeof opt.size === 'string') a.size = opt.size.split(',').map(Number);
+      if (typeof opt['out-dir'] === 'string') a.outDir = opt['out-dir'];
+      if (typeof opt.backup === 'string') a.backup = opt.backup;
+      if (opt.apply === true) a.apply = true;
+      return await cepAction(a);
+    }
     case undefined:
     case '-h':
     case '--help':
@@ -231,6 +247,7 @@ async function main() {
       return {
         usage: [
           'node cli.mjs status [--deep]',
+          'node cli.mjs cep <list|status|debug|scaffold|install|uninstall|restore> [选项]',
           'node cli.mjs ae-script <file.jsx> [--quit] [--timeout ms]',
           'node cli.mjs ps-script <file.jsx> [--quit] [--timeout ms]',
           'node cli.mjs pr-script <file.jsx> [--timeout ms]',

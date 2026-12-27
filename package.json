@@ -1,6 +1,6 @@
 {
   "name": "@local/adobe",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "private": true,
   "type": "module",
   "description": "Drive Adobe After Effects / Photoshop / Premiere Pro from DSH (AI-controlled ExtendScript + COM + pymiere): 64-action AE library, 8-action PR library, multi-step chains, project open/save, read-only inspection, GPU/NVENC hardware encode, AE↔PR↔PS cross-app interop, method-replication templates, genre directorial presets, cut-out puppet rig + step animation. 默认规格 1920x1080/60fps.",
