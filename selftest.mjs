@@ -55,7 +55,7 @@ async function main() {
   try {
     const act = await import('./lib/actions.js');
     const list = act.listActions();
-    check('动作数 = 58', list.length === 58, list.length);
+    check('动作数 = 64', list.length === 64, list.length);
     check('默认规格 1920x1080 / 60fps', (() => {
       const src = fs.readFileSync(path.join(act.ACTION_DIR, 'comp-create.jsx'), 'utf8');
       return /width \|\| 1920/.test(src) && /height \|\| 1080/.test(src) && /frameRate \|\| 60/.test(src);

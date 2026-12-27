@@ -20,7 +20,7 @@ function parses(code) {
 }
 
 // 1. 清单完整性
-ok('动作数 = 58', ACTIONS.length === 58, `实际 ${ACTIONS.length}`);
+ok('动作数 = 64', ACTIONS.length === 64, `实际 ${ACTIONS.length}`);
 for (const a of ACTIONS) {
   const f = path.join(ACTION_DIR, a.file);
   ok(`模板存在 ${a.name}`, fs.existsSync(f), f);
@@ -90,6 +90,12 @@ const sampleParams = {
   'rig.cutout': { parts: [{ layer: 'arm', x: 100, y: 100, rotations: [{ t: 0, deg: 0 }, { t: 1, deg: 30 }] }] },
   'asset.sequence': { path: 'C:/seq/h_00001.png', frameRate: 12 },
   'anim.step': { all: true, fps: 12, props: ['Rotation'] },
+  'text.scramble': { all: true, duration: 0.8, seedRate: 24 },
+  'text.box': { all: true, pad: 18, opacity: 72 },
+  'path.follow': { all: true, points: [[0, 0], [100, 100], [200, 0]] },
+  'anim.onion': { all: true, count: 4, decay: 0.7 },
+  'expr.bake': { all: true, props: ['Position'], step: 2 },
+  'shape.morph': { all: true, from: [[0, 0], [100, 0], [100, 100]], to: [[50, 50], [150, 0], [150, 100]] },
 };
 for (const a of ACTIONS) {
   const p = sampleParams[a.name];
@@ -118,7 +124,7 @@ ok('U+2028 已转义', tricky.indexOf('\u2028') === -1);
 ok('U+2028 转义后仍可解析', parses(tricky) === null);
 
 // 5. 助手函数齐全（模板依赖它们，缺一个就会在 AE 里炸）
-for (const fn of ['__findComp', '__targetComp', '__pickLayers', '__findProp', '__applyTemplate', '__layerInfo', '__allComps', '__fwd']) {
+for (const fn of ['__findComp', '__targetComp', '__pickLayers', '__findProp', '__applyTemplate', '__layerInfo', '__allComps', '__fwd', '__lit']) {
   ok(`助手 ${fn} 已注入`, HELPERS.includes('function ' + fn));
 }
 
@@ -200,5 +206,4 @@ ok('P0-1: cadence 采样 < 全帧（抽样不吞帧）', qcSrc.includes('contact
 console.log(rows.join('\n'));
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'}  ${pass}/${pass + fail}  checks, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
-
 

@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-纯工具插件（**无前端/无 HTTP 路由**）：宿主半注册 **15 个工具** —— AE 高层动作库（58 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）**。
+纯工具插件（**无前端面板**；另有同源 HTTP 入口，默认前缀 `/adobe`，见 `lib/http.js`）：宿主半注册 **15 个工具** —— AE 高层动作库（64 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）**。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | 执行任意 ExtendScript | ✅ | ✅ | ✅ | AE: `AfterFX.exe -noui -r`；PS: COM `Photoshop.Application.DoJavaScript`；PR: pymiere CEP 桥 |
 | 返回值/结果回传 | ✅ | ✅ | ✅ | ExtendScript `File` 写 UTF-8 JSON 信封 / DoJavaScript 返回串 |
-| **AE 高层动作库（58 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
+| **AE 高层动作库（64 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
 | **PR 高层动作（8 个，JSON 参数）** | — | — | ✅ | `lib/pr-actions/*.jsx` + `lib/pr-actions.js`，pymiere 驱动 |
 | **手法复刻（视频 → 反推手法 → 1:1 重建 → 存模板）** | ✅ | — | — | `lib/replicate.js` + `scripts/replicate-analyze.py`（ffmpeg/numpy 量化节奏/卡点/色弧/闪光） |
 | **多动作串联（一次 AE 启动跑完整链）** | ✅ | — | — | `steps:[{name,params}]`，每步独立 try + 遇错即停开关 |
@@ -26,7 +26,7 @@
 | 命令行驱动 | ✅ | ✅ | ✅ | `node cli.mjs ...` |
 | 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-pr-actions.mjs` + `node verify-replicate.mjs` |
 
-### AE 高层动作（58 个，`adobe_ae_action` / `node cli.mjs actions`）
+### AE 高层动作（64 个，`adobe_ae_action` / `node cli.mjs actions`）
 
 | 动作 | 作用 | 关键参数 |
 |---|---|---|
@@ -87,6 +87,42 @@
 - 单张合并图做不出部件级木偶，必须先分层（PS 拆部件 → 分层 PSD → `adobe_interop.psd2ae` 进 AE）。
 - 定格感 = 低 conform 帧率 + 关键帧 HOLD，不是位置抖动凑出来的。
 - **默认规格 1920×1080 / 60fps**（`comp.create` 不传尺寸与帧率就用它）；只有做定格逐帧时才显式降帧。
+
+### 表达式 / 路径 / 残影批（2026-12-28，动作 58→64）
+
+**素材来源（实抓，非编造）**：B 站搜索接口 `api.bilibili.com/x/web-interface/search/type` 按 5 组关键词
+（AE表达式技巧 / AE转场 / AE文字动画 / AE形状动画 / AE调色）各抓 20 条，共 100 条，落盘 `tmp_bili_learn.json`。
+按播放量取前 40 条归类，敲定本批 6 个动作对应的真实高频需求：表达式（一个视频带你学会AE表达式）、
+文字动效（文字逐个出现 / 弹开 / 融化 / 飞入）、形状（路径动画 / 变形 / 修剪路径）、转场（湍流 / 切屏）。
+抖音 `aweme/v1/web/general/search/single` 返回 `status_code=0` 但 `data=[]`（需 X-Bogus 签名 + 登录态），
+本次未取到抖音数据 —— 不拿空结果充数。
+
+| 动作 | 作用 | 关键参数 |
+|---|---|---|
+| `text.scramble` | 文字乱码解码：未解码的字符位随机抖字符，从左到右逐个定格成真文字 | `duration`、`start`、`chars`、`seedRate` |
+| `text.box` | 文字自适应底框：`sourceRectAtTime` 驱动底板尺寸与位置，文字改了框自己跟 | `pad`、`color`、`opacity`、`radius` |
+| `path.follow` | 沿蒙版路径运动 + 切线朝向（改路径即改轨迹，不用重打键） | `guide` 或 `points`、`maskIndex`、`orient`、`offset` |
+| `anim.onion` | 洋葱皮残影：复制 N 份用 `valueAtTime` 逐份回溯 + 衰减不透明度 | `count`、`offset`、`decay`、`props` |
+| `expr.bake` | 表达式烘焙成关键帧：逐帧采样 → 清表达式 → 写死键（交付不再依赖引用层） | `props`、`step`、`maxKeys`、`keepExpression` |
+| `shape.morph` | 形状路径形变：两端顶点集补间，两端缓动 | `from`、`to`、`start`、`end`、`ease` |
+
+**四个顺序/坐标系陷阱（已写进模板注释，踩过才知道）**：
+- `text.scramble` 的 `sourceText` 表达式里 `value.text` 就是原始文本，不会自我递归；但**先清表达式再采样**会读到静态值，烘出来全一样。
+- `path.follow` 的 `pointOnPath(p, false)` 返回**图层空间**坐标，必须 `toComp()` 换到合成空间 —— 否则引导层一移位/缩放，物体就飘走。朝向用相邻两点差算比 `tangentOnPath` 抗变形。
+- `expr.bake` 必须**先采样完再清表达式**；顺序反了，`valueAtTime` 读到的全是清空后的静态值。
+- `shape.morph` 的 `inTangents` / `outTangents` 必须与 `vertices` **等长**（每顶点一对），否则 `setValue` 直接抛错；两端顶点数不一致会打十字，模板里直接拒绝执行。
+
+静态自测：`node verify-actions.mjs` → `PASS 411/411`（含 64 个动作每条模板可解析 + 参数预检正负例 + 回读断言接线）。
+
+真机实测（AE 2025，2026-12-28，`cli.mjs action --steps` 在真工程 `tmp/t64.aep` 上跑完整条链，`failed=0`）：
+- `text.scramble`：txtA 写入 379 字符表达式，回读 `readback=true`。
+- `text.box`：`BOX_txtB` 纯色层，**Scale 与 Position 两条表达式都写入成功**（`scaleExpr=true, posExpr=true`）。
+- `path.follow`：生成 `PATH_GUIDE` 引导层，ball 的 `posReadback=true / rotReadback=true`（位置+切线朝向都真写上了）。
+- `anim.onion`：ball 复制 4 份，每份 Position/Scale/Rotation/Opacity 四属性表达式全部生效，透明度系数 0.7/0.49/0.343/0.2401。
+- `expr.bake`：bakeMe 的 Rotation 由表达式烘成 **46 个关键帧**（3s @30fps、step=2），表达式已清空，回读 `numKeys=46`。
+- `shape.morph`：morphMe 路径 2 个关键帧、每帧 4 顶点、缓动已设，回读 `numKeys=2 / key1Vertices=4`。
+
+真机又踩到两个坑（已修进模板）：① 形状层 `addShape()` 的 matchName 是 `ADBE Vector Layer`，不是 `ADBE Shape Layer`（按后者判断会把形状层全部跳过）；② 给 Rectangle 的 `ADBE Vector Rect Size` 写 expression 会抛「对象无效」——自适应底框正解是**纯色层 + Scale 表达式**；纯色层也不支持 `ADBE Round Corners` 效果，圆角只能退回直角（`roundNote` 会如实说明）。
 
 ### Adobe 联合使用规则（写进 lib/rules.js，`adobe_interop{action:'plan'}` 会一并返回）
 
@@ -335,7 +371,7 @@ node cli.mjs ps-script D:\work\hello.jsx
 node cli.mjs ae-render D:\work\a.aep --comp Main --output D:\out\main.mp4
 node cli.mjs run pr D:\work\hello.jsx
 
-node cli.mjs actions                                  # 列 58 个动作与参数
+node cli.mjs actions                                  # 列 64 个动作与参数
 node cli.mjs action comp.create --params '{"name":"T","width":1920,"height":1080}'
 node cli.mjs action --steps @chain.json --project D:\work\a.aep --save
 node cli.mjs inspect --project D:\work\a.aep --comp Main --depth 3
@@ -411,7 +447,7 @@ dsh-adobe-plugin/
 ├─ index.js                # 宿主半：仅注册工具（无 HTTP 路由）
 ├─ lib/core.js             # 全部宿主逻辑（检测/执行/动作/检查/渲染/工具定义）
 ├─ lib/actions.js          # 动作注册表 + 参数校验 + 脚本体组装 + ExtendScript 助手
-├─ lib/actions/*.jsx       # 58 个 AE 动作模板（可直接编辑，按 mtime 热读）
+├─ lib/actions/*.jsx       # 64 个 AE 动作模板（可直接编辑，按 mtime 热读）
 ├─ lib/pr-actions.js       # PR 动作注册表 + 校验 + 脚本体组装
 ├─ lib/pr-actions/*.jsx    # 8 个 PR 动作模板（pymiere 内执行）
 ├─ lib/replicate.js        # 复刻引擎（analyze/rebuild/save/list）
@@ -501,10 +537,6 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 - **文本 animator 白名单 / `setValueAtTime` / 图层顺序**：见第五节。
 - **去水印只能在源级做**：用 `delogo` 或换干净素材；裁切 + 环形位移滤镜无法真正去掉角落 UP 主水印。
 - **验收判据**：`ffprobe` 读规格（时长 / 分辨率 / 帧率 / 音轨）+ 抽帧拼 contact sheet 人眼核，缺一不算通过；命令行退出码、页面 200 都不能当成片合格的证据。
-
-
-
-
 
 
 
