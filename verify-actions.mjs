@@ -140,7 +140,7 @@ ok('工具含 adobe_ae_action', names.includes('adobe_ae_action'));
 ok('工具含 adobe_ae_inspect', names.includes('adobe_ae_inspect'));
 ok('工具含 adobe_replicate', names.includes('adobe_replicate'));
 ok('工具含 adobe_ae_qc', names.includes('adobe_ae_qc'));
-ok('工具数 = 16', toolDefinitions.length === 16, `实际 ${toolDefinitions.length} ${names.join(',')}`);
+ok('工具数 = 17', toolDefinitions.length === 17, `实际 ${toolDefinitions.length} ${names.join(',')}`);
 for (const t of toolDefinitions) {
   ok(`${t.name} schema 有类型`, t.parameters && t.parameters.type === 'object');
   ok(`${t.name} output 是 string schema`, t.output && t.output.schema && t.output.schema.type === 'string');

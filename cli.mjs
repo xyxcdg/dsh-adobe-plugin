@@ -36,6 +36,7 @@ import {
 import { listActions } from './lib/actions.js';
 import { nativeAction } from './lib/native.js';
 import { cepAction } from './lib/cep.js';
+import { sourceAction } from './lib/source.js';
 
 function parseArgs(argv) {
   const pos = [];
@@ -240,6 +241,17 @@ async function main() {
       if (opt.apply === true) a.apply = true;
       return await cepAction(a);
     }
+    case 'source': {
+      const action = pos[0] || 'guide';
+      const a = { action };
+      if (typeof opt.file === 'string') a.file = opt.file;
+      if (typeof opt.dir === 'string') a.dir = opt.dir;
+      if (typeof opt.bgm === 'string') a.bgm = opt.bgm;
+      if (typeof opt.line === 'string') a.line = opt.line;
+      if (typeof opt['breath-sec'] === 'string') a.breathSec = Number(opt['breath-sec']);
+      if (typeof opt.max === 'string') a.max = Number(opt.max);
+      return await sourceAction(a);
+    }
     case undefined:
     case '-h':
     case '--help':
@@ -260,6 +272,7 @@ async function main() {
           'node cli.mjs inspect [--comp name] [--depth 1|2|3] [--max-layers n] [--no-keys] [--timeout ms]',
           'node cli.mjs clip-quality <video.mp4> [--audio-json f] [--wav f] [--max sec] [--ref f] [--out f] [--python exe]',
           'node cli.mjs native <probe|scan|verify|plan> [target|dir] [--paths a,b] [--strict] [--recursive] [--max n] [--bpm n] [--offset s] [--duration s] [--beat-step n] [--sources a,b] [--license lic.json] [--allow-edited] [--auth-note "说明"] [--python exe]',
+          'node cli.mjs source <guide|probe|value|measure|align> [--file f] [--dir d] [--bgm f] [--line f] [--breath-sec s] [--max n]',
           'node cli.mjs tools',
         ],
       };

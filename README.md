@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-纯工具插件（**无前端面板**；另有同源 HTTP 入口，默认前缀 `/adobe`，见 `lib/http.js`）：宿主半注册 **16 个工具** —— AE 高层动作库（64 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）** / **CEP 扩展管理（在 Adobe 里装插件）**。
+纯工具插件（**无前端面板**；另有同源 HTTP 入口，默认前缀 `/adobe`，见 `lib/http.js`）：宿主半注册 **17 个工具** —— AE 高层动作库（64 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）** / **CEP 扩展管理（在 Adobe 里装插件）**。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -361,7 +361,7 @@ dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-
 
 ## 四、使用
 
-### 1) AI 工具（宿主注册的 15 个）
+### 1) AI 工具（宿主注册的 17 个）
 - `adobe_status { deep? }` — 检测 AE/PS/PR（`deep=true` 附带 exe 大小/mtime）
 - `adobe_ae_script { code, project?, save?, timeoutMs?, quit? }` — 跑 ExtendScript
 - `adobe_ae_render { project, comp?, compIndex?, output?, startFrame?, endFrame?, frameStep?, omTemplate?, rsTemplate?, continueRender?, timeoutMs? }` — 后台渲染
@@ -568,3 +568,30 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 - **去水印只能在源级做**：用 `delogo` 或换干净素材；裁切 + 环形位移滤镜无法真正去掉角落 UP 主水印。
 - **验收判据**：`ffprobe` 读规格（时长 / 分辨率 / 帧率 / 音轨）+ 抽帧拼 contact sheet 人眼核，缺一不算通过；命令行退出码、页面 200 都不能当成片合格的证据。
 
+
+## 一之四、素材价值认定与用法决策（`adobe_source`，2026-12-28 新增，工具 16→17）
+
+老爹的要求（2026-12-28）：**「对素材本身的价值认定也要，不是随便拿视频图片等等来剪辑」**——《你的名字》这类动漫剪辑，素材要**干净原片**、要选**哪个片段**（不是乱来）、BGM 用哪首/哪一段适配度最高（如片尾「你的名字是……」落《take me hand》高潮之后）。
+
+新增 `adobe_source`（`lib/source.js` + `tools/source-value/source_value.py`）把这件事做成可验证的四层：
+
+| action | 作用 | 关键参数 |
+|---|---|---|
+| `guide` | 素材够格标准：gold（干净原片）/usable/weak/reject 四档判据 + 选段规则 + 「台词+BGM」方法示例 | — |
+| `probe` | 单文件技术规格（ffprobe：分辨率/帧率/码率/编码/音轨）+ 初判 flags | `file` |
+| `value` | 素材池扫描 + 价值分（100 起扣：分辨率<1280 −25、720p −10、1080p 码率<3Mbps（疑似二压）−20 等），输出 verdict 与逐条理由 | `dir` 或 `file`、`max` |
+| `measure` | BGM：1s 平滑 RMS 包络 → `energyPeakSec`（能量峰）、`afterPeak`（**高潮之后段**）、`sections`；台词：字幕 srt 时间码或音频 VAD → `firstLineSec/lastLineSec/segments` | `bgm`、`line` |
+| `align` | 台词落点与 BGM 段对齐 → 给出 `bgmStartSec`（BGM 从第几秒起播，使台词首现落在能量峰之后的高潮段内）与理由 | `bgm`、`line`、`breathSec` |
+
+**本机实测**（合成夹具，非猜）：
+- BGM 夹具（4s 低能量 + 6s 高能量）→ `energyPeakSec=4.5`、`afterPeak 4.50–9.82s`、sections `3.94–9.6s high`；
+- 台词 srt（含「你的名字是」12.0–13.0s）→ `firstLineSec=3`（首条）、query 可筛到该条；
+- `align` → `bgmStartSec=2`、`lineAtInBgmSec=5.0`（台词首现落在 4.50s 起的高潮段内）；
+- 音频 VAD 夹具 → 两段语音 `0–1.2s / 2.66–3.66s` 正确切出；
+- `verify-actions.mjs` 415/415、`selftest.mjs` 53/53。
+
+**边界（实话）**：
+- BGM 的「能量峰 / 高潮之后」用 **RMS 能量包络** 近似（1s 平滑、afterPeak = 峰后持续 ≥30% 峰值的区间），不是乐理级段落分析（不做和弦/结构标注）；`bpmEst` 只是粗估参考。
+- 台词时间码来自字幕 srt 时最准；只有音频时用 VAD（阈值 = max(噪声底×4, 峰值×6%)），静音/纯音乐的「段」不等于「台词」。
+- 语义适配（「这首歌配这句台词」）仍是人/模型判断，工具只给可量化的时间与能量事实。
+- 价值分主要是**技术规格扣分**（分辨率/码率），水印/角标/字幕烧伤的像素级检测交给 `adobe_native verify`（已有），两者互补。
