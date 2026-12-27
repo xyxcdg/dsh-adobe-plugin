@@ -1,5 +1,5 @@
 // verify-pr-actions.mjs —— Premiere 动作库静态自测（不需要 Premiere 在跑）
-// 判据：①8 个动作齐 ②每个模板能拼成可解析的 ES3 脚本体 ③参数预检能挡住错误
+// 判据：①22 个动作齐 ②每个模板能拼成可解析的 ES3 脚本体 ③参数预检能挡住错误
 //       ④steps 串联可拼接 ⑤core.js 已把 adobe_pr_action 注册进工具表（enum 长度=动作数）
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,7 +22,7 @@ function parses(code) {
 }
 
 // 1. 清单完整性
-ok('PR 动作数 = 8', PR_ACTIONS.length === 8, `实际 ${PR_ACTIONS.length}`);
+ok('PR 动作数 = 22', PR_ACTIONS.length === 22, `实际 ${PR_ACTIONS.length}`);
 for (const a of PR_ACTIONS) {
   const f = path.join(PR_ACTION_DIR, a.file);
   ok(`模板存在 ${a.name}`, fs.existsSync(f), f);
@@ -43,6 +43,20 @@ const sampleParams = {
   'pr.seq.transition': { times: [1, 2] },
   'pr.seq.export': { output: 'C:/out.mp4' },
   'pr.seq.info': {},
+  'pr.seq.exportPresets': {},
+  'pr.seq.exportFrame': { output: 'C:/frame.png', atSec: 1 },
+  'pr.seq.xml': { output: 'C:/seq.xml' },
+  'pr.seq.new': { name: 'S2', clips: [{ file: 'C:/a.mp4' }] },
+  'pr.seq.open': { name: 'S' },
+  'pr.seq.import': { files: ['C:/a.mp4'] },
+  'pr.seq.settings': { width: 1920 },
+  'pr.seq.caption': { srt: 'C:/a.srt' },
+  'pr.clip.trim': { edits: [{ atSec: 1, inSec: 0, outSec: 2 }] },
+  'pr.clip.remove': { times: [1] },
+  'pr.clip.speed': { targets: [{ index: 0, speed: 2 }] },
+  'pr.clip.disable': { targets: [{ index: 0 }] },
+  'pr.audio.gain': { track: 0, db: -6, fadeInSec: 0.2, fadeOutSec: 0.5 },
+  'pr.project.save': {},
 };
 for (const a of PR_ACTIONS) {
   const p = sampleParams[a.name];
@@ -64,7 +78,7 @@ ok('可选参数的动作空参通过（info）', validatePrAction('pr.seq.info'
 // 4. 每个模板体都调用 PR_HELPERS 里的助手（说明依赖注入成立）
 for (const a of PR_ACTIONS) {
   const body = fs.readFileSync(path.join(PR_ACTION_DIR, a.file), 'utf8');
-  const usesHelper = /__pr(Seq|EnsureItem|ApplyInOut|Num|IsArr|InList)/.test(body) || a.name === 'pr.seq.info';
+  const usesHelper = /(__pr(Seq|EnsureItem|ApplyInOut|Num|IsArr|InList|Ticks|Time|Track|ClipAt|FindComp|CompProp|CompNames|Qe|FileSize|Bool|SettingsBrief|SeqList))/.test(body) || a.name === 'pr.seq.info';
   ok(`${a.name} 使用 PR 助手或为纯检视`, usesHelper);
 }
 ok('PR_HELPERS 定义 __prSeq', PR_HELPERS.indexOf('function __prSeq') >= 0);
@@ -87,10 +101,27 @@ ok('buildPrActionCode 未知动作抛错', (() => {
   try { buildPrActionCode('pr.nope', {}); return false; } catch (e) { return true; }
 })());
 
-// 7. es3Literal 安全：U+2028/2029 不会破坏脚本
-const tricky = buildPrActionCode('pr.seq.markers', { times: [1], name: 'a\u2028b\u2029c' });
-ok('U+2028/2029 被转义', tricky.indexOf('a\u2028b') < 0 && tricky.indexOf('\\u2028') >= 0);
+// 7. es3Literal / PR 转义纪律（2026-12-28 实测定案）
+// PR 的 eval 通道把每个反斜杠再加一倍，所以生成的 JSX 里一个反斜杠都不能有：
+// 路径折成正斜杠，引号/控制字符/U+2028-2029 走 String.fromCharCode。
+const BS = String.fromCharCode(92);
+const tricky = buildPrActionCode('pr.seq.markers', { times: [1], name: 'a' + String.fromCharCode(8232) + 'b' + String.fromCharCode(8233) + 'c' });
+ok('U+2028/2029 不留在脚本里', tricky.indexOf(String.fromCharCode(8232)) < 0 && tricky.indexOf(String.fromCharCode(8233)) < 0);
+ok('U+2028/2029 走 fromCharCode', tricky.indexOf('String.fromCharCode(8232)') >= 0 && tricky.indexOf('String.fromCharCode(8233)') >= 0);
 ok('含 U+2028 的脚本仍可解析', parses(tricky) === null, parses(tricky));
+
+const withPath = buildPrActionCode('pr.seq.import', { files: ['C:' + BS + 'Users' + BS + 'a b' + BS + 'x.png'] });
+ok('Windows 路径参数被折成正斜杠', withPath.indexOf('C:/Users/a b/x.png') >= 0);
+ok('含路径的脚本零反斜杠', withPath.indexOf(BS) < 0);
+
+const withQuote = buildPrActionCode('pr.seq.markers', { times: [1], comments: 'a' + String.fromCharCode(34) + 'b' + String.fromCharCode(10) + 'c' });
+ok('引号与换行走 fromCharCode', withQuote.indexOf('String.fromCharCode(34)') >= 0 && withQuote.indexOf('String.fromCharCode(10)') >= 0);
+ok('含引号换行的脚本仍可解析', parses(withQuote) === null, parses(withQuote));
+
+// 守护：所有模板与助手都不许出现反斜杠字面量（否则 PR 侧语义会变）
+const bsFiles = PR_ACTIONS.map((a) => a.file).filter((f) => fs.readFileSync(path.join(PR_ACTION_DIR, f), 'utf8').indexOf(BS) >= 0);
+ok('全部 PR 模板零反斜杠', bsFiles.length === 0, bsFiles.join(','));
+ok('PR 助手零反斜杠', PR_HELPERS.indexOf(BS) < 0);
 
 // 8. core.js 已注册 adobe_pr_action
 const prTool = toolDefinitions.find((t) => t.name === 'adobe_pr_action');

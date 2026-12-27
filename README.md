@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-纯工具插件（**无前端面板**；另有同源 HTTP 入口，默认前缀 `/adobe`，见 `lib/http.js`）：宿主半注册 **18 个工具** —— AE 高层动作库（64 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）** / **CEP 扩展管理（在 Adobe 里装插件）** / **导演层（像一个人在剪）**。
+纯工具插件（**无前端面板**；另有同源 HTTP 入口，默认前缀 `/adobe`，见 `lib/http.js`）：宿主半注册 **20 个工具** —— AE 高层动作库（64 个）/ PR 动作库（22 个）/ PS 动作库（20 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）** / **CEP 扩展管理（在 Adobe 里装插件）** / **导演层（像一个人在剪）** / **能力全景与边界（`adobe_guide`）**。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -12,7 +12,8 @@
 | 执行任意 ExtendScript | ✅ | ✅ | ✅ | AE: `AfterFX.exe -noui -r`；PS: COM `Photoshop.Application.DoJavaScript`；PR: pymiere CEP 桥 |
 | 返回值/结果回传 | ✅ | ✅ | ✅ | ExtendScript `File` 写 UTF-8 JSON 信封 / DoJavaScript 返回串 |
 | **AE 高层动作库（64 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
-| **PR 高层动作（8 个，JSON 参数）** | — | — | ✅ | `lib/pr-actions/*.jsx` + `lib/pr-actions.js`，pymiere 驱动 |
+| **PR 高层动作（22 个，JSON 参数）** | — | — | ✅ | `lib/pr-actions/*.jsx` + `lib/pr-actions.js`，pymiere 驱动 |
+| **PS 高层动作（20 个，JSON 参数）** | — | ✅ | — | `lib/ps-actions/*.jsx` + `lib/ps-actions.js`，COM DoJavaScript 驱动 |
 | **手法复刻（视频 → 反推手法 → 1:1 重建 → 存模板）** | ✅ | — | — | `lib/replicate.js` + `scripts/replicate-analyze.py`（ffmpeg/numpy 量化节奏/卡点/色弧/闪光） |
 | **多动作串联（一次 AE 启动跑完整链）** | ✅ | — | — | `steps:[{name,params}]`，每步独立 try + 遇错即停开关 |
 | **打开/保存真实工程（.aep）** | ✅ | — | — | 执行前 `app.open(File)`、成功后 `app.project.save(File)`，回报 `project.opened/saved` |
@@ -24,7 +25,7 @@
 | **跨程序联动（PS→AE / AE→PR / PR→AE）** | ✅ | ✅ | ✅ | `lib/interop.js`：PSD 分层导入 / 渲染中间件 / 导入序列，动态链接无脚本 API 故走中间件 |
 | **类型片导演预设（广告/红色宣传/悲剧）** | ✅ | — | — | `lib/genre-presets.js`：按类型给 AE 动作链 + 需人工参数桶，AI 剪辑师分场景出招 |
 | 命令行驱动 | ✅ | ✅ | ✅ | `node cli.mjs ...` |
-| 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-pr-actions.mjs` + `node verify-replicate.mjs` |
+| 自检 | ✅ | ✅ | ✅ | 静态：`node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-pr-actions.mjs` + `node verify-ps-actions.mjs` + `node verify-replicate.mjs`；**真机冒烟**：`node verify-live.mjs [--ae\|--ps\|--pr [--start]]` |
 
 ### AE 高层动作（64 个，`adobe_ae_action` / `node cli.mjs actions`）
 
@@ -154,18 +155,60 @@
 
 
 
-### PR 高层动作（8 个，`adobe_pr_action`）
+### PR 高层动作（22 个，`adobe_pr_action` / `node cli.mjs pr-action`）
 
 | 动作 | 作用 | 关键参数 |
 |---|---|---|
-| `seq.info` | 读当前序列信息（名称/尺寸/帧率/时长/轨道） | — |
-| `seq.markers` | 批量加序列标记 | times 或 markers[{time,comment}] |
-| `beat.markers` | 按 BPM 自动铺节拍标记 | bpm、offset、duration |
-| `seq.build` | 新建序列 | name、width、height、fps |
-| `seq.place` | 把素材按计划铺到时间线（逐条 in/out） | items[{path,in,out,start,track}] |
-| `seq.autocut` | 按节拍点自动切分/排列素材 | clips、cutEvery、bpm |
-| `seq.transition` | 批量加转场（qe DOM，版本敏感） | kind、duration、targets |
-| `seq.export` | 序列导出到文件 | output、preset |
+| `pr.seq.info` | 只读检视活动序列：轨道数、每段剪辑起止/时长/素材路径、序列标记（改之前先看） | — |
+| `pr.seq.build` | 导入素材并按顺序建成序列（尊重每段 in/out；最可靠的一条装配路） | name、clips[{file,in,out}] |
+| `pr.seq.place` | 把素材按显式 start 秒放到指定视频轨（卡点装配核心） | clips[{file,start,track}]、mode=insert\|overwrite |
+| `pr.seq.new` | 新建序列（**必须给 clips**，从素材建序列并继承其分辨率/帧率） | name、clips、width/height? |
+| `pr.seq.open` | 按名字或索引打开工程里的序列并设为活动序列 | name 或 index |
+| `pr.seq.import` | 批量导入素材到工程/指定 bin，逐条回读是否真进工程 | files[]、bin? |
+| `pr.seq.settings` | 读/改序列设置（宽高、最大渲染质量、位深），回读并列出没改上去的字段 | width/height/… |
+| `pr.seq.markers` | 批量打序列标记（卡点/段落锚点） | times 或 markers[{time,name,comment,color}] |
+| `pr.beat.markers` | 按 BPM/偏移自动铺节拍标记 | bpm、offset、duration |
+| `pr.seq.autocut` | 在给定时间点 razor 切分（自动粗剪第一步） | times、track? |
+| `pr.seq.transition` | 批量加默认视频转场（qe DOM，版本敏感，逐点回报成败） | times、kind、duration |
+| `pr.seq.caption` | 从 SRT 建字幕轨（createCaptionTrack） | srt、offset、format? |
+| `pr.seq.export` | 导出活动序列（exportAsMediaDirect 优先，回落 encoder） | output、preset? |
+| `pr.seq.exportPresets` | 列本机可用导出预设（.epr 路径）：别猜预设，先跑它 | — |
+| `pr.seq.exportFrame` | 导出某一时刻单帧 PNG（封面/对比图/取色） | output、atSec |
+| `pr.seq.xml` | 导出 FCP XML（给达芬奇/AE 互通，或当结构快照） | output |
+| `pr.clip.trim` | 精修片段：改素材侧入出点或按 moveSec 位移，前后都回读 | edits[{track,atSec/index,inSec,outSec,moveSec}] |
+| `pr.clip.remove` | 删片段（可 ripple 合拢），逐条回报删了哪段 | targets 或 times、ripple |
+| `pr.clip.speed` | 变速（qe DOM，版本敏感，逐条回读 getSpeed） | targets[{index/atSec,speed}] |
+| `pr.clip.disable` | 启用/禁用片段（对比版本、临时屏蔽） | targets[{index/atSec,disabled}] |
+| `pr.audio.gain` | 音频增益与淡入淡出（dB→线性写 Volume 关键帧） | track、db、fadeInSec、fadeOutSec |
+| `pr.project.save` | 保存工程（save 或 saveAs），回读真实路径 | saveAs? |
+
+### PS 高层动作（20 个，`adobe_ps_action` / `node cli.mjs ps-action`）
+
+| 动作 | 作用 | 关键参数 |
+|---|---|---|
+| `ps.doc.create` | 新建文档（宽高/分辨率/背景 white\|transparent\|black） | width、height、resolution、background |
+| `ps.doc.open` | 打开图片/PSD 并设为活动文档 | path |
+| `ps.doc.info` | 只读检视：尺寸/模式/分辨率/图层树（改之前先看） | — |
+| `ps.doc.resize` | 缩放文档（只给宽或高则等比），回读真实尺寸 | width/height/resolution、resample |
+| `ps.doc.crop` | 按左上角原点矩形裁剪 | x、y、w、h |
+| `ps.doc.flatten` | 拼合图层（会丢图层，先另存 PSD） | — |
+| `ps.doc.save` | 按扩展名另存 PSD 或导出 PNG/JPG/WEBP，回读字节数 | path、quality、layers |
+| `ps.layer.list` | 列图层树（类型/可见/不透明度/边界/文本） | — |
+| `ps.layer.create` | 新建图层（可进组、整层填色、不透明度、混合模式） | name、group、color、opacity、blendMode |
+| `ps.layer.text` | 建/改文本图层（内容/字号/字体/颜色/位置/对齐） | contents、layer、size、font、color、x、y、align |
+| `ps.layer.style` | 套图层样式（本机样式面板里的名字，如 Drop Shadow） | layer、styleName |
+| `ps.select.subject` | 一键「选择主体」（PS 2020+ autoCutout），返回选区边界 | — |
+| `ps.adjust.basic` | 基础调色（亮度/对比度、色相/饱和度/明度），直接改像素 | layer、brightness、contrast、hue、saturation、lightness |
+| `ps.export.png` | 导出 PNG（带透明度，SaveForWeb 无损） | path |
+| `ps.export.jpg` | 导出 JPG（质量可调） | path、quality |
+| `ps.export.webp` | 导出 WEBP（PS 2022+） | path、quality |
+| `ps.export.psd` | 另存 PSD（保留或合并图层） | path、layers |
+| `ps.batch.export` | 批量：目录逐图打开→可选等比缩放→导出→关闭不保存，逐条回报 | dir、outDir、format、maxWidth、quality、prefix、limit |
+| `ps.action.play` | 播放本机已录的 PS「动作」（动作名+组名） | action、set |
+| `ps.smart.replace` | 替换智能对象内容（换图不换版式） | layer、file |
+
+静态自测：`node verify-pr-actions.mjs` → PASS 202/202；`node verify-ps-actions.mjs` → PASS 169/169
+（每条模板可解析为函数体、参数预检正负例、steps 串联、工具表 enum 长度对齐）。两库的真机实测待跑（本轮未启动 Premiere/Photoshop）。
 
 ### 手法复刻（`adobe_replicate`）
 
@@ -190,40 +233,6 @@ adobe_replicate({ action: 'list' })
 
 
 
-
-### PR 高层动作（8 个，`adobe_pr_action`）
-
-| 动作 | 作用 | 关键参数 |
-|---|---|---|
-| `seq.info` | 读当前序列信息（名称/尺寸/帧率/时长/轨道） | — |
-| `seq.markers` | 批量加序列标记 | times 或 markers[{time,comment}] |
-| `beat.markers` | 按 BPM 自动铺节拍标记 | bpm、offset、duration |
-| `seq.build` | 新建序列 | name、width、height、fps |
-| `seq.place` | 把素材按计划铺到时间线（逐条 in/out） | items[{path,in,out,start,track}] |
-| `seq.autocut` | 按节拍点自动切分/排列素材 | clips、cutEvery、bpm |
-| `seq.transition` | 批量加转场（qe DOM，版本敏感） | kind、duration、targets |
-| `seq.export` | 序列导出到文件 | output、preset |
-
-### 手法复刻（`adobe_replicate`）
-
-把一条参考视频交给 agent，反推出它的**可量化手法档案**，再在 AE 里 1:1 搭成合成，并把档案存成可复用模板：
-
-```
-# 1) 分析：反推节奏/卡点/闪光/色弧/镜头表 → 手法档案 profile.json
-adobe_replicate({ action: 'analyze', video: 'D:/ref/REF.mp4', out: 'D:/work/ref_profile.json' })
-
-# 2) 重建：按档案 + 一组原始素材，在 AE 里搭出 1:1 合成（生成独立 build.jsx，可直接跑）
-adobe_replicate({ action: 'rebuild', profilePath: 'D:/work/ref_profile.json',
-                  clipsDir: 'D:/素材/raw', compName: '复刻_REF', grade: true, vibrance: 25 })
-
-# 3) 存模板：档案 + README + build.jsx 落到 state/replicate-templates/<label>_<stamp>/
-adobe_replicate({ action: 'save', profilePath: 'D:/work/ref_profile.json' })
-
-# 4) 列模板
-adobe_replicate({ action: 'list' })
-```
-
-档案包含：`media`（时长/帧率/分辨率）、`rhythm`（cpm@{0.10/0.20/0.30/0.40}、镜头间隔分布、频闪比、最长镜、镜头时长直方）、`audio`（BPM、8 段能量）、`beatAlign`（节拍命中率与周期）、`color`（亮度/饱和/色相 8 段弧、白闪时刻、黑白段）、`technique`（节奏标签、剪辑风格、能量曲线、色彩基调、建议切镜间隔）、`shotPlan`（逐镜 start/end/dur）。重建时自动铺镜头、加白闪转场、「」底部字幕、Vibrance 调色层。
 
 ## 一之二、GPU 硬件转码 / 跨程序联动 / 类型片预设
 
@@ -251,7 +260,7 @@ HTTP：`POST /adobe/tool {name:'adobe_cep', args:{action:'list'}}`（带 `x-adob
 - `scaffold` → 生成 `com.dsh.adobepanel`（宿主 AEFT/PHXS/PPRO）；`install --apply` → 装到
   `%APPDATA%\Adobe\CEP\extensions\com.dsh.adobepanel`（3 个文件：manifest 1705B / index.html 1614B / host.jsx 287B）；
 - `uninstall --apply` → 原目录消失、备份落 `state/cep-backups/com.dsh.adobepanel-*`；`restore` → 文件原样回来；
-- `verify-actions.mjs` 413/413、`selftest.mjs` 52/52。
+- `verify-actions.mjs` 601/601、`selftest.mjs` 73/73。
 
 **边界**：CEP 面板要出现在菜单里，需要**重开 Adobe 应用**（扩展在启动时扫描）；未签名扩展依赖 `PlayerDebugMode=1`（已开），
 正式分发可打成 `.zxp` 用扩展管理器安装（未做签名打包）。`install` 只接受带 `CSXS/manifest.xml` 的目录或 zip，
@@ -361,7 +370,7 @@ dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-
 
 ## 四、使用
 
-### 1) AI 工具（宿主注册的 18 个）
+### 1) AI 工具（宿主注册的 20 个）
 - `adobe_status { deep? }` — 检测 AE/PS/PR（`deep=true` 附带 exe 大小/mtime）
 - `adobe_ae_script { code, project?, save?, timeoutMs?, quit? }` — 跑 ExtendScript
 - `adobe_ae_render { project, comp?, compIndex?, output?, startFrame?, endFrame?, frameStep?, omTemplate?, rsTemplate?, continueRender?, timeoutMs? }` — 后台渲染
@@ -369,7 +378,8 @@ dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-
 - `adobe_ae_inspect { comp?, depth?, maxLayers?, props?, keyframes?, project?, timeoutMs? }` — **结构只读检查**
 - `adobe_ps_script { code, timeoutMs?, quit? }` — 跑 JSX（COM）
 - `adobe_pr_script { code, timeoutMs?, python? }` — 跑 JSX（pymiere）
-- `adobe_pr_action { action?, params?, steps?, python?, timeoutMs? }` — **PR 高层动作 / 多步链**（8 个：建序列/铺素材/标记/节拍点/自动卡点剪切/转场/导出/序列信息）
+- `adobe_pr_action { action?, params?, steps?, python?, timeoutMs? }` — **PR 高层动作 / 多步链**（22 个：建/开/导入/设置序列、字幕轨、XML/单帧/预设导出、片段修剪/删除/变速/禁用、音频增益、保存工程）
+- `adobe_ps_action { action?, params?, steps?, dryRun?, timeoutMs? }` — **PS 高层动作 / 多步链**（20 个：建/开/缩放/裁剪/拼合文档、图层树/新建/文本/样式、选择主体、基础调色、PNG/JPG/WEBP/PSD 导出、批量导出、动作播放、智能对象换图）
 - `adobe_replicate { action: 'analyze'|'rebuild'|'save'|'list', video?, profile?, profilePath?, clipsDir?, compName?, width?, height?, fps?, duration?, texts?, flashes?, grade?, vibrance?, templateId?, outDir? }` — **手法复刻**：analyze=把视频反推成手法档案；rebuild=按档案在 AE 里 1:1 搭出合成；save=把档案存成可复用模板；list=列已有模板
 - `adobe_run { app: 'ae'|'ps'|'pr', code, timeoutMs?, quit? }` — 通用入口
 - `adobe_gpu { action: 'status'|'remux', input?, output?, encoder?: 'h264'|'hevc'|'av1', quality?, delogo?: {x,y,w,h}, scale? }` — **GPU 硬件转码**：status=探测本机 GPU 与 NVENC 支持；remux=用显卡硬编转封装/压缩，可挂 `delogo` 去水印，硬编不可用时自动回落 libx264/libx265
@@ -377,6 +387,7 @@ dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-
 - `adobe_genre { action: 'list'|'preset', genre?: 'ad'|'red_promo'|'tragedy', comp?, intensity? }` — **类型片导演预设（AI 剪辑师）**：list=列可用类型；preset=按类型（广告创意/红色宣传/悲剧）给出 AE 动作链 `plan` + 需人工补参数的 `manual` 桶 + 质检 `checks`
 - `adobe_ae_qc { project?, video?, comp?, compIndex?, startFrame?, endFrame?, frameStep?, omTemplate?, timeoutMs?, roi?: {x,y,w,h}, samples?: (number | {t,label})[] }` — **成片闭环质检**：`project` 现渲→分析；`video` 直接质检已有成片（不启动 AE）。返回黑帧/冻帧/亮度/饱和度/字幕带 + `analysis.motion`（全画幅逐帧差分）与可选 `analysis.roi_motion`、`issues` 分级、`source.sha256`/`bytes` 交付证据、`artifacts`（联系表/等距帧/指定时间带标签帧）。详见下方「成片质检」
 - `adobe_native { action: 'probe'|'scan'|'verify'|'plan', target?, paths?, dir?, strict?, recursive?, max?, bpm?, offset?, duration?, beatStep?, sources?, license?, allowEdited?, authNote? }` — **原生+已授权成品剪辑**：probe=ffprobe 规格；scan=目录原始性+授权体检+汇总；verify=判定 raw/licensed/suspect/rejected 并给可解释扣分；plan=BPM→beat 网格切点（`cutTimes` 直喂 `pr.seq.autocut`、`clips` 喂 `pr.seq.place`）。授权用 `license`（清单 json 路径）或 `allowEdited` 显式声明，命中→`licensed`/`authorized_derivative` 并在 `license:{authorized,matched,note}` 留痕
+- `adobe_guide { action?: 'overview'|'boundaries'|'ensure', detail?: 'brief'|'full', app?: 'ae'|'ps'|'pr', actionsFor?: ['ae','ps','pr'], waitMs?, autoStart? }` — **能力全景与硬边界**：overview=三软件分工 + 动作计数 + 推荐流水线 + 边界清单 + 不该用 Adobe 做的事 + 判断口诀（附本机安装版本）；boundaries=只看硬边界；ensure=确保 PR 在运行且桥可用。overview/boundaries 纯静态，不启动 Adobe。详见下方「能力全景与边界」
 
 示例（AI 直接调用）：
 ```
@@ -479,7 +490,9 @@ dsh-adobe-plugin/
 ├─ lib/actions.js          # 动作注册表 + 参数校验 + 脚本体组装 + ExtendScript 助手
 ├─ lib/actions/*.jsx       # 64 个 AE 动作模板（可直接编辑，按 mtime 热读）
 ├─ lib/pr-actions.js       # PR 动作注册表 + 校验 + 脚本体组装
-├─ lib/pr-actions/*.jsx    # 8 个 PR 动作模板（pymiere 内执行）
+├─ lib/pr-actions/*.jsx    # 22 个 PR 动作模板（pymiere 内执行）
+├─ lib/ps-actions.js       # PS 动作注册表 + 校验 + 脚本体组装
+├─ lib/ps-actions/*.jsx    # 20 个 PS 动作模板（COM DoJavaScript 内执行）
 ├─ lib/replicate.js        # 复刻引擎（analyze/rebuild/save/list）
 ├─ lib/gpu.js              # GPU 硬编转码 + delogo 去水印 + 软编回落
 ├─ lib/interop.js          # 跨程序联动（PS↔AE↔PR 中间件方案）
@@ -493,7 +506,8 @@ dsh-adobe-plugin/
 ├─ cli.mjs                 # 命令行入口
 ├─ selftest.mjs            # 自检（环境/工具形状）
 ├─ verify-actions.mjs      # AE 动作库静态自检（274 项）
-├─ verify-pr-actions.mjs   # PR 动作库静态自检（90 项）
+├─ verify-pr-actions.mjs   # PR 动作库静态自检（202 项）
+├─ verify-ps-actions.mjs   # PS 动作库静态自检（169 项）
 ├─ verify-replicate.mjs    # 复刻引擎静态自检（26 项）
 ├─ verify-native.mjs       # 原生素材审计静态自检（28 项）
 └─ examples/               # 可跑示例（造工程 / 多步链 / 另存 / 读回）
@@ -588,7 +602,7 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 - 台词 srt（含「你的名字是」12.0–13.0s）→ `firstLineSec=3`（首条）、query 可筛到该条；
 - `align` → `bgmStartSec=2`、`lineAtInBgmSec=5.0`（台词首现落在 4.50s 起的高潮段内）；
 - 音频 VAD 夹具 → 两段语音 `0–1.2s / 2.66–3.66s` 正确切出；
-- `verify-actions.mjs` 415/415、`selftest.mjs` 53/53。
+- `verify-actions.mjs` 601/601、`selftest.mjs` 73/73。
 
 **边界（实话）**：
 - BGM 的「能量峰 / 高潮之后」用 **RMS 能量包络** 近似（1s 平滑、afterPeak = 峰后持续 ≥30% 峰值的区间），不是乐理级段落分析（不做和弦/结构标注）；`bpmEst` 只是粗估参考。
@@ -607,6 +621,20 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 | `assemble` | 把选定镜头排成 EDL：每镜 in/out/时长/作用/转场/为什么这样切；有 BGM 时算 lead-in 让台词落在高潮段内、把高潮镜切点压到能量峰后 0.15s；按目标时长或 BGM 时长铺满/压缩，素材不够如实报缺口 | `picks`、`bgm`、`line`、`targetDurationSec`、`breathSec` |
 | `critique` | 像审片挑毛病：等长切片（标准差/均值 <0.12）、尾镜不比前面长、同一素材重复、情绪弧缺段、高潮早于能量峰、切点盖台词 | `shots` 或直接传 `assemble` 的计划 JSON |
 
-**本机实测（合成夹具）**：`brief` 目标 40s → 时长预算 8/12/12/8；`pick` 5 个候选 → 4 段各入选 1 个、带水印的被淘汰；`assemble` 5 镜 + 10s 夹具 BGM + 台词 srt → 台词首现 3s 早于高潮段，整体后置 2s 后落在 5s，画面内容压缩 20% 收进 10s，尾镜 2.32s 溶接；`critique` 抓到「台词落在第 3 镜内部」并给修法。`verify-actions.mjs` 431/431。
+**本机实测（合成夹具）**：`brief` 目标 40s → 时长预算 8/12/12/8；`pick` 5 个候选 → 4 段各入选 1 个、带水印的被淘汰；`assemble` 5 镜 + 10s 夹具 BGM + 台词 srt → 台词首现 3s 早于高潮段，整体后置 2s 后落在 5s，画面内容压缩 20% 收进 10s，尾镜 2.32s 溶接；`critique` 抓到「台词落在第 3 镜内部」并给修法。`verify-actions.mjs` 601/601。
 
 **边界（实话）**：`brief` 的「情绪弧分配」和「禁忌」是通用的剪辑经验（节点式规则），不是对某一部片的专属判断；`pick` 的 `quality` 分要由人/上游给（`source value` 可给分辨率/码率技术分），工具只做排序与缺口检查；`critique` 抓的是结构性机械感（等长/重复/缺段/错位），抓不到「审美不好」。
+
+## 一之六、能力全景与边界（`adobe_guide`，2026-12-28 新增，工具 19→20）
+
+动作库只回答「能做什么动作」，不回答另外三件同样重要的事：①这台机器上装了什么、能不能用；②哪些动作有实测过的硬边界（比如 Puppet Pin 不能脚本建、`audio.keys` 需要 GUI）；③一件事该怎么拆到多个软件。agent 查不到这些，就会在 AE 里硬造本该由 PS 做的分层、在 AE 里硬拼本该由 PR 做的长片时间线。
+
+| action | 作用 | 关键参数 |
+|---|---|---|
+| `overview` | 三软件分工（PS 素材生产 / AE 动画合成 / PR 剪辑交付）+ 动作计数 + 4 条推荐流水线 + 20 条硬边界 + 5 条「不该用 Adobe 做的事」+ 4 条判断口诀；附本机各应用版本与 exe | `detail`（brief/full）、`app`、`actionsFor` |
+| `boundaries` | 只看硬边界（每条带 `apps` 与 `verified`） | `detail` |
+| `ensure` | 确保 PR 在运行且 pymiere 桥可用（必要时拉起） | `waitMs`、`autoStart` |
+
+**本机实测（2026-12-28）**：`overview` → apps 三个全 found（AE 2025 / PS 2027 / PR 2026）、counts `ae:64 / pr:22 / ps:20`、pipelines 4 条（木偶·逐帧·宣传片·漫画动态化）、boundaries 20 条（18 条 `verified:true`）、outOfScope 5 条（AI/AU/ID/AME/其他）；`detail:"full"` 给每条边界的完整上下文（例：`ae-headless-empty-project` = 每次 `-noui -r` 都是独立进程 + 空工程，分步调用状态不保留，必须写成 `steps` + `project` + `save`）。
+
+**边界（实话）**：这是静态知识 + 实测结论的快照，不含实时工程状态；动作是否真能跑仍要靠只读检视（`adobe_ae_inspect` / `pr.seq.info` / `ps.doc.info`）；标 `verified:false` 的条目是文档或推测，不当实测用。

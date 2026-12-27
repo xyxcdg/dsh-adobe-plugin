@@ -38,6 +38,7 @@ import { nativeAction } from './lib/native.js';
 import { cepAction } from './lib/cep.js';
 import { sourceAction } from './lib/source.js';
 import { directorAction } from './lib/director.js';
+import { psAction, prAction, adobeGuideAction, ensurePrRunning } from './lib/core.js';
 
 function parseArgs(argv) {
   const pos = [];
@@ -271,6 +272,43 @@ async function main() {
       if (typeof opt['line-start'] === 'string') a.lineStartSec = Number(opt['line-start']);
       return await directorAction(a);
     }
+    case 'guide': {
+      const action = pos[0] || 'overview';
+      if (action === 'ensure') {
+        return await ensurePrRunning({
+          waitMs: opt['wait-ms'] != null ? num(opt['wait-ms']) : undefined,
+          autoStart: !opt['no-autostart'],
+          timeoutMs: opt.timeout != null ? num(opt.timeout) : undefined,
+        });
+      }
+      const a = { action };
+      if (typeof opt.detail === 'string') a.detail = opt.detail;
+      if (typeof opt.app === 'string') a.app = opt.app;
+      if (typeof opt['actions-for'] === 'string') a.actionsFor = opt['actions-for'].split(',');
+      return await adobeGuideAction(a);
+    }
+    case 'ps-action': {
+      const a = {};
+      if (pos[0]) a.name = pos[0];
+      if (typeof opt.params === 'string') a.params = opt.params.startsWith('@') ? JSON.parse(fs.readFileSync(opt.params.slice(1), 'utf8')) : JSON.parse(opt.params);
+      if (typeof opt.steps === 'string') a.steps = opt.steps.startsWith('@') ? JSON.parse(fs.readFileSync(opt.steps.slice(1), 'utf8')) : JSON.parse(opt.steps);
+      if (opt['stop-on-error'] === false) a.stopOnError = false;
+      if (opt['dry-run']) a.dryRun = true;
+      if (opt.timeout != null) a.timeoutMs = num(opt.timeout);
+      if (opt.quit) a.quit = true;
+      return await psAction(a);
+    }
+    case 'pr-action': {
+      const a = {};
+      if (pos[0]) a.name = pos[0];
+      if (typeof opt.params === 'string') a.params = opt.params.startsWith('@') ? JSON.parse(fs.readFileSync(opt.params.slice(1), 'utf8')) : JSON.parse(opt.params);
+      if (typeof opt.steps === 'string') a.steps = opt.steps.startsWith('@') ? JSON.parse(fs.readFileSync(opt.steps.slice(1), 'utf8')) : JSON.parse(opt.steps);
+      if (opt['stop-on-error'] === false) a.stopOnError = false;
+      if (opt['dry-run']) a.dryRun = true;
+      if (opt.timeout != null) a.timeoutMs = num(opt.timeout);
+      if (typeof opt.python === 'string') a.python = opt.python;
+      return await prAction(a);
+    }
     case undefined:
     case '-h':
     case '--help':
@@ -293,6 +331,9 @@ async function main() {
           'node cli.mjs native <probe|scan|verify|plan> [target|dir] [--paths a,b] [--strict] [--recursive] [--max n] [--bpm n] [--offset s] [--duration s] [--beat-step n] [--sources a,b] [--license lic.json] [--allow-edited] [--auth-note "说明"] [--python exe]',
           'node cli.mjs source <guide|probe|value|measure|align> [--file f] [--dir d] [--bgm f] [--line f] [--breath-sec s] [--max n]',
           'node cli.mjs director <brief|pick|assemble|critique> [--idea "..."] [--target-duration s] [--candidates @f.json] [--picks @f.json] [--bgm f] [--line f] [--shots @f.json]',
+          'node cli.mjs guide [overview|boundaries|ensure] [--detail brief|full] [--app ae|ps|pr] [--actions-for ae,ps,pr] [--no-autostart] [--wait-ms n]',
+          'node cli.mjs ps-action <name> [--params @f.json] [--steps @f.json] [--dry-run]',
+          'node cli.mjs pr-action <name> [--params @f.json] [--steps @f.json] [--dry-run]',
           'node cli.mjs tools',
         ],
       };

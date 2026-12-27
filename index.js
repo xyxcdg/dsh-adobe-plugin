@@ -2,10 +2,10 @@
  * Host half of @local/adobe.
  *
  * 两个入口，同一份逻辑（lib/core.js）：
- *   ① 工具入口 —— 给 agent 注册 18 个工具：
+ *   ① 工具入口 —— 给 agent 注册 19 个工具：
  *      adobe_status / adobe_ae_script / adobe_ae_render / adobe_ae_qc / adobe_ae_action / adobe_ae_inspect /
- *      adobe_ps_script / adobe_pr_script / adobe_pr_action / adobe_replicate / adobe_run /
- *      adobe_gpu / adobe_interop / adobe_genre / adobe_native
+ *      adobe_ps_script / adobe_pr_script / adobe_pr_action / adobe_ps_action / adobe_replicate / adobe_run /
+ *      adobe_gpu / adobe_interop / adobe_genre / adobe_native / adobe_cep / adobe_source / adobe_director
  *   ② HTTP 入口 —— 挂在 Harness webServer 的同源前缀路由（默认 /adobe，见 lib/http.js）：
  *      本机任何程序都能用同一套能力，不必经过会话。
  *

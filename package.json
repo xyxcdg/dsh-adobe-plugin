@@ -1,9 +1,9 @@
 {
   "name": "@local/adobe",
-  "version": "1.12.0",
+  "version": "1.14.0",
   "private": true,
   "type": "module",
-  "description": "Drive Adobe After Effects / Photoshop / Premiere Pro from DSH (AI-controlled ExtendScript + COM + pymiere): 64-action AE library, 8-action PR library, multi-step chains, project open/save, read-only inspection, GPU/NVENC hardware encode, AE↔PR↔PS cross-app interop, method-replication templates, genre directorial presets, cut-out puppet rig + step animation. 默认规格 1920x1080/60fps.",
+  "description": "Drive Adobe After Effects / Photoshop / Premiere Pro from DSH (AI-controlled ExtendScript + COM + pymiere): 64-action AE library, 22-action PR library, 20-action PS library, multi-step chains, project open/save, read-only inspection, GPU/NVENC hardware encode, AE↔PR↔PS cross-app interop, method-replication templates, genre directorial presets, cut-out puppet rig + step animation, capability guide with measured hard boundaries. 默认规格 1920x1080/60fps.",
   "exports": {
     ".": "./index.js",
     "./lib/*": "./lib/*"
@@ -15,6 +15,8 @@
     "README.md"
   ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" }
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
   }
 }

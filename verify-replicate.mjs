@@ -89,7 +89,7 @@ if (t) {
   ok('action 枚举 4 项', en.length === 4 && ['analyze', 'rebuild', 'save', 'list'].every((x) => en.includes(x)), JSON.stringify(en));
   ok('adobe_replicate 无 project 字段', !('project' in (t.parameters.properties || {})));
 }
-ok('工具总数 = 10', toolDefinitions.length === 10, String(toolDefinitions.length));
+ok('工具总数 = 20', toolDefinitions.length === 20, String(toolDefinitions.length));
 
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'} ${pass}/${pass + fail}, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

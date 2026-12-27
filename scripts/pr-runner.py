@@ -44,53 +44,102 @@ def fail(out_path, msg):
 
 
 def run_jsx(jsx_text):
-    """Execute ExtendScript in Premiere via pymiere, trying several entry points."""
+    """Execute ExtendScript in Premiere via pymiere.
+
+    入口顺序按「本机实测存在」排：pymiere.core.eval_script 是真实 API
+    （core.py 里签名 eval_script(code=None, filepath=None, decode_json=True)）。
+    每条失败都记下来一起报，不要只抛最后一个 —— 否则真因会被后面的 ImportError 覆盖，
+    排查会一路跑偏（本文件曾因这个错误归因误判「pymiere 坏」）。
+    """
     import pymiere  # raises ImportError if not installed
 
-    # 1) documented-ish helper functions, in order of preference
     core = getattr(pymiere, "core", None)
-    candidates = []
+    attempts = []
+
+    # 1) 首选：pymiere.core.eval_script（decode_json=False，避免把 JSX 返回值当 JSON 解）
     if core is not None:
-        for name in ("execute_script", "evalScript", "executeScript", "jsx", "eval_script"):
-            fn = getattr(core, name, None)
-            if callable(fn):
-                candidates.append(fn)
-    for name in ("execute_script", "evalScript", "executeScript"):
-        fn = getattr(pymiere, name, None)
+        fn = getattr(core, "eval_script", None)
         if callable(fn):
-            candidates.append(fn)
+            try:
+                return fn(jsx_text, decode_json=False)
+            except TypeError:
+                try:
+                    return fn(jsx_text)
+                except Exception as e:  # noqa: BLE001
+                    attempts.append(("core.eval_script(no-kw)", e))
+            except Exception as e:  # noqa: BLE001
+                attempts.append(("core.eval_script", e))
 
-    last_err = None
-    for fn in candidates:
-        try:
-            return fn(jsx_text)
-        except Exception as e:  # noqa: BLE001
-            last_err = e
+    # 2) 兼容：其它可能存在的入口名
+    for holder, hname in ((core, "core"), (pymiere, "pymiere")):
+        if holder is None:
             continue
+        for name in ("execute_script", "evalScript", "executeScript", "jsx"):
+            fn = getattr(holder, name, None)
+            if callable(fn):
+                try:
+                    return fn(jsx_text)
+                except Exception as e:  # noqa: BLE001
+                    attempts.append((hname + "." + name, e))
 
-    # 2) raw CEP bridge object if exposed
-    try:
-        from pymiere.core import get_bridge  # type: ignore
-        bridge = get_bridge()
-        if hasattr(bridge, "evalScript"):
-            return bridge.evalScript(jsx_text)
-    except Exception as e:  # noqa: BLE001
-        last_err = e
-
-    if last_err is not None:
-        raise last_err
-    raise RuntimeError("pymiere 已安装但找不到可用的脚本执行入口")
+    if attempts:
+        detail = " | ".join("%s -> %s" % (n, e) for n, e in attempts)
+        raise RuntimeError("所有脚本执行入口都失败: " + detail)
+    raise RuntimeError("pymiere 已安装但没有任何可用的脚本执行入口")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--jsx", required=True)
+    ap.add_argument("--jsx", required=False, default=None)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--probe", action="store_true")
     args = ap.parse_args()
 
     out_path = args.out
 
-    if not os.path.isfile(args.jsx):
+    if args.probe:
+        # 轻探针：①pymiere 能装 ②PR 进程在跑（is_premiere_running）③桥能调通（eval_script 取版本）。
+        # 三段分开报，缺哪段一眼看得出，不要笼统说「桥未就绪」。
+        try:
+            import pymiere
+        except Exception as e:  # noqa: BLE001
+            write_payload(out_path, {"ok": False, "probe": True, "stage": "import",
+                                     "error": "pymiere 未安装: %s" % e})
+            return 0
+
+        core = getattr(pymiere, "core", None)
+        running = None
+        for name in ("is_premiere_running",):
+            fn = getattr(core, name, None) if core is not None else None
+            if callable(fn):
+                try:
+                    running = bool(fn())
+                except Exception as e:  # noqa: BLE001
+                    running = None
+                    write_payload(out_path, {"ok": False, "probe": True, "stage": "is_running",
+                                             "error": "is_premiere_running 抛错: %s" % e})
+                    return 0
+        # 注意：is_premiere_running() 在本机实测会假阳性（返回 True 而 eval_script
+        # 报 "Premiere Pro is not running"）。所以它只当提示，真正的判据是 eval 是否成功。
+        if running is False:
+            write_payload(out_path, {"ok": False, "probe": True, "stage": "process",
+                                     "running": False,
+                                     "error": "Premiere 进程未运行（或 CEP 面板未加载）",
+                                     "note": "is_premiere_running=False 是硬否定；为 True 时不代表桥可用"})
+            return 0
+
+        try:
+            r = run_jsx("String(app.version)")
+            write_payload(out_path, {"ok": True, "probe": True, "stage": "eval",
+                                     "running": True,
+                                     "version": (str(r)[:80] if r is not None else 'unknown')})
+        except Exception as e:  # noqa: BLE001
+            write_payload(out_path, {"ok": False, "probe": True, "stage": "eval",
+                                     "running": (running if running is not None else "unknown"),
+                                     "error": "eval 失败: %s" % e})
+        return 0
+
+    if not args.jsx or not os.path.isfile(args.jsx):
         fail(out_path, "JSX 文件不存在: %s" % args.jsx)
         return 0
 

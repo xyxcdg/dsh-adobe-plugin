@@ -140,7 +140,9 @@ ok('工具含 adobe_ae_action', names.includes('adobe_ae_action'));
 ok('工具含 adobe_ae_inspect', names.includes('adobe_ae_inspect'));
 ok('工具含 adobe_replicate', names.includes('adobe_replicate'));
 ok('工具含 adobe_ae_qc', names.includes('adobe_ae_qc'));
-ok('工具数 = 18', toolDefinitions.length === 18, `实际 ${toolDefinitions.length} ${names.join(',')}`);
+// 工具只会增不会减：用下限断言，避免每加一个工具就改一次硬编码（这已是第三次被它绊倒）。
+// 精确数量由 selftest.mjs 的「工具数量 = 20」守。
+ok('工具数 >= 20', toolDefinitions.length >= 20, `实际 ${toolDefinitions.length} ${names.join(',')}`);
 for (const t of toolDefinitions) {
   ok(`${t.name} schema 有类型`, t.parameters && t.parameters.type === 'object');
   ok(`${t.name} output 是 string schema`, t.output && t.output.schema && t.output.schema.type === 'string');
@@ -239,8 +241,86 @@ ok('critique 抓到素材重复', cr.flags.some((x) => x.code === 'repeat-source
 ok('critique 抓到高潮早于能量峰', cr.flags.some((x) => x.code === 'climax-before-peak'));
 ok('critique 抓到情绪弧缺段', cr.flags.some((x) => x.code === 'arc-gap'));
 
+// 15. PR 动作注册表：模板齐、ES3 干净、助手齐、参数预检有效
+const { PR_ACTIONS, PR_HELPERS, PR_ACTION_DIR, buildPrActionCode, validatePrAction, getPrAction } = await import('./lib/pr-actions.js');
+ok('PR 动作数 = 22', PR_ACTIONS.length === 22, `实际 ${PR_ACTIONS.length}`);
+function es3Problems(src) {
+  const bad = [];
+  if (/=>/.test(src)) bad.push('箭头函数');
+  if (/\bconst\s/.test(src)) bad.push('const');
+  if (/\blet\s+[A-Za-z_$]/.test(src)) bad.push('let');
+  if (src.includes('`')) bad.push('模板字符串');
+  if (/\bJSON\./.test(src)) bad.push('JSON.*');
+  if (/\bObject\.(keys|assign|entries)\b/.test(src)) bad.push('Object.keys/assign/entries');
+  if (/\.forEach\(/.test(src)) bad.push('Array.forEach');
+  if (/\.(trim|startsWith|includes)\(/.test(src)) bad.push('ES5 字符串方法');
+  return bad;
+}
+function helperGaps(tpl, helpers, prefix) {
+  const used = new Set();
+  const re = new RegExp(prefix + '[A-Za-z][A-Za-z0-9]*', 'g');
+  let m;
+  while ((m = re.exec(tpl))) used.add(m[0]);
+  const gaps = [];
+  for (const nm of used) {
+    if (helpers.includes('function ' + nm + '(')) continue;
+    if (tpl.includes('function ' + nm + '(')) continue;
+    gaps.push(nm);
+  }
+  return gaps;
+}
+for (const a of PR_ACTIONS) {
+  const full = path.join(PR_ACTION_DIR, a.file);
+  const exists = fs.existsSync(full);
+  ok(`PR 模板存在 ${a.name}`, exists, full);
+  if (!exists) continue;
+  const tpl = fs.readFileSync(full, 'utf8');
+  const bad = es3Problems(tpl);
+  ok(`PR 模板 ES3 干净 ${a.name}`, bad.length === 0, bad.join('/'));
+  const gaps = helperGaps(tpl, PR_HELPERS, '__pr');
+  ok(`PR 助手齐全 ${a.name}`, gaps.length === 0, gaps.join(','));
+  ok(`PR 模板非空 ${a.name}`, tpl.length > 80, `${tpl.length} 字节`);
+}
+const prCode = buildPrActionCode('pr.seq.new', { name: 'x' });
+ok('buildPrActionCode 可解析', parses(prCode) === null, parses(prCode));
+ok('buildPrActionCode 注入 __P', prCode.includes('var __P = '));
+ok('PR 缺参被拒', validatePrAction('pr.seq.new', {}).ok === false);
+ok('PR 合法参数通过', validatePrAction('pr.seq.new', { name: 'x' }).ok === true);
+ok('PR 未知动作被拒', validatePrAction('pr.nope', {}).ok === false);
+ok('getPrAction 命中', getPrAction('pr.audio.gain') !== null);
+
+// 16. PS 动作注册表
+const { PS_ACTIONS, PS_HELPERS, PS_ACTION_DIR, buildPsActionCode, validatePsAction, getPsAction } = await import('./lib/ps-actions.js');
+const { psAction } = await import('./lib/core.js');
+ok('PS 动作数 = 20', PS_ACTIONS.length === 20, `实际 ${PS_ACTIONS.length}`);
+for (const a of PS_ACTIONS) {
+  const full = path.join(PS_ACTION_DIR, a.file);
+  const exists = fs.existsSync(full);
+  ok(`PS 模板存在 ${a.name}`, exists, full);
+  if (!exists) continue;
+  const tpl = fs.readFileSync(full, 'utf8');
+  const bad = es3Problems(tpl);
+  ok(`PS 模板 ES3 干净 ${a.name}`, bad.length === 0, bad.join('/'));
+  const gaps = helperGaps(tpl, PS_HELPERS, '__ps');
+  ok(`PS 助手齐全 ${a.name}`, gaps.length === 0, gaps.join(','));
+}
+const psCode = buildPsActionCode('ps.doc.create', { width: 10, height: 10 });
+ok('buildPsActionCode 可解析', parses(psCode) === null, parses(psCode));
+ok('buildPsActionCode 注入 __P', psCode.includes('var __P = '));
+ok('PS 缺参被拒', validatePsAction('ps.doc.create', {}).ok === false);
+ok('PS 合法参数通过', validatePsAction('ps.doc.create', { width: 10, height: 10 }).ok === true);
+ok('getPsAction 命中', getPsAction('ps.batch.export') !== null);
+const psPs = toolDefinitions.find((t) => t.name === 'adobe_ps_action');
+ok('adobe_ps_action 已注册', !!psPs);
+ok('adobe_ps_action 的 name 是 enum', !!(psPs && psPs.parameters.properties.name.enum) && psPs.parameters.properties.name.enum.length === PS_ACTIONS.length);
+const psDry = await psAction({ name: 'ps.doc.create', params: { width: 8, height: 8 }, dryRun: true });
+ok('psAction dryRun 不启动 PS', psDry.ok === true && psDry.dryRun === true);
+const psBad = await psAction({ name: 'ps.nope', params: {}, dryRun: true });
+ok('psAction 未知动作给可用清单', psBad.ok === false && Array.isArray(psBad.availableActions));
+const prDry = await (await import('./lib/core.js')).prAction({ name: 'pr.clip.trim', params: { edits: [{ atSec: 1 }] }, dryRun: true });
+ok('prAction dryRun 不启动 PR', prDry.ok === true && prDry.dryRun === true);
+
 console.log(rows.join('\n'));
 
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'}  ${pass}/${pass + fail}  checks, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
-

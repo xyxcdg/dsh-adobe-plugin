@@ -14,7 +14,8 @@
 param(
   [Parameter(Mandatory=$true)][string]$JsxPath,
   [Parameter(Mandatory=$true)][string]$OutPath,
-  [switch]$Quit
+  [switch]$Quit,
+  [switch]$NoHide
 )
 
 $ErrorActionPreference = 'Stop'
@@ -71,8 +72,16 @@ try {
 
   $jsx = [System.IO.File]::ReadAllText($JsxPath, [System.Text.Encoding]::UTF8)
 
+  # 判断 PS 是不是我们拉起来的：已在运行就不去动用户的窗口（改 Visible 会把他正在
+  # 看的 PS 藏掉）。我们自己起的才隐藏，避免抢前台。
+  $pre = @(Get-Process -Name Photoshop -ErrorAction SilentlyContinue)
+  $weStarted = ($pre.Count -eq 0)
+
   $ps = New-Object -ComObject Photoshop.Application
   try { $ps.DisplayDialogs = 3 } catch { }  # psDisplayNoDialogs, best-effort
+  if ($weStarted -and -not $NoHide) {
+    try { $ps.Visible = $false } catch { }  # 启动瞬间会闪一下，之后隐藏
+  }
 
   $res = $ps.DoJavaScript($jsx)
 

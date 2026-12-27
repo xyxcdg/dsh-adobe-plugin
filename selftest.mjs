@@ -10,6 +10,7 @@
  * 退出码：0 全通过 / 1 有失败项。
  */
 import fs from 'node:fs';
+import { adobeGuide as listGuide } from './lib/guide.js';
 import path from 'node:path';
 import {
   PLUGIN_DIR, STATE_DIR, LOG_DIR,
@@ -41,13 +42,13 @@ async function main() {
   section('工具定义');
   const defs = typeof toolDefinitions === 'function' ? toolDefinitions() : toolDefinitions;
   const names = defs.map((d) => d.name);
-  check('工具数量 >= 8', defs.length >= 8, defs.length);
+  check('工具数量 = 20', defs.length === 20, defs.length);
   const qcDef = defs.find((d) => d.name === 'adobe_ae_qc');
   check('adobe_ae_qc 支持 video/roi/samples',
     !!(qcDef && qcDef.parameters && qcDef.parameters.properties
       && qcDef.parameters.properties.video && qcDef.parameters.properties.roi && qcDef.parameters.properties.samples && qcDef.parameters.properties.autoSamples)
     && Array.isArray(qcDef.parameters.required) && qcDef.parameters.required.length === 0);
-  for (const want of ['adobe_status', 'adobe_ae_script', 'adobe_ae_render', 'adobe_ae_action', 'adobe_ae_inspect', 'adobe_ps_script', 'adobe_pr_script', 'adobe_run']) {
+  for (const want of ['adobe_status', 'adobe_ae_script', 'adobe_ae_render', 'adobe_ae_action', 'adobe_ae_inspect', 'adobe_ps_script', 'adobe_pr_script', 'adobe_pr_action', 'adobe_ps_action', 'adobe_run', 'adobe_replicate', 'adobe_gpu', 'adobe_interop', 'adobe_genre', 'adobe_native', 'adobe_cep', 'adobe_source', 'adobe_director', 'adobe_guide']) {
     check('含工具 ' + want, names.includes(want));
   }
 
@@ -69,6 +70,18 @@ async function main() {
     const stepsProbe = act.buildStepsCode([{ name: 'comp.create', params: { name: 'a' } }, { name: 'marker.add', params: { comp: 'a', times: [1] } }]);
     check('buildStepsCode 可组装', stepsProbe.includes('__stop') && stepsProbe.includes('marker.add'));
     check('详细自检入口存在（node verify-actions.mjs）', fs.existsSync(path.join(PLUGIN_DIR, 'verify-actions.mjs')));
+    const prAct = await import('./lib/pr-actions.js');
+    check('PR 动作数 = 22', prAct.listPrActions().length === 22, prAct.listPrActions().length);
+    const psAct = await import('./lib/ps-actions.js');
+    check('PS 动作数 = 20', psAct.listPsActions().length === 20, psAct.listPsActions().length);
+    check('PS/PR 动作注册进工具表', defs.some((d) => d.name === 'adobe_ps_action') && defs.some((d) => d.name === 'adobe_pr_action'));
+    check('详细自检入口存在（node verify-ps-actions.mjs）', fs.existsSync(path.join(PLUGIN_DIR, 'verify-ps-actions.mjs')));
+    check('详细自检入口存在（node verify-live.mjs 真机冒烟）', fs.existsSync(path.join(PLUGIN_DIR, 'verify-live.mjs')));
+    check('能力全景可查（adobe_guide 边界带 verified 标记）', (() => {
+      const g = listGuide();
+      return !!g && Array.isArray(g.boundaries) && g.boundaries.length >= 15
+        && g.boundaries.every((b) => typeof b.verified === 'boolean');
+    })(), 'boundaries 应 >= 15 且每条带 verified');
   } catch (e) {
     check('动作库可加载', false, (e && e.message) || e);
   }
