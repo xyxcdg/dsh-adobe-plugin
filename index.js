@@ -2,7 +2,7 @@
  * Host half of @local/adobe.
  *
  * 两个入口，同一份逻辑（lib/core.js）：
- *   ① 工具入口 —— 给 agent 注册 17 个工具：
+ *   ① 工具入口 —— 给 agent 注册 18 个工具：
  *      adobe_status / adobe_ae_script / adobe_ae_render / adobe_ae_qc / adobe_ae_action / adobe_ae_inspect /
  *      adobe_ps_script / adobe_pr_script / adobe_pr_action / adobe_replicate / adobe_run /
  *      adobe_gpu / adobe_interop / adobe_genre / adobe_native

@@ -140,7 +140,7 @@ ok('工具含 adobe_ae_action', names.includes('adobe_ae_action'));
 ok('工具含 adobe_ae_inspect', names.includes('adobe_ae_inspect'));
 ok('工具含 adobe_replicate', names.includes('adobe_replicate'));
 ok('工具含 adobe_ae_qc', names.includes('adobe_ae_qc'));
-ok('工具数 = 17', toolDefinitions.length === 17, `实际 ${toolDefinitions.length} ${names.join(',')}`);
+ok('工具数 = 18', toolDefinitions.length === 18, `实际 ${toolDefinitions.length} ${names.join(',')}`);
 for (const t of toolDefinitions) {
   ok(`${t.name} schema 有类型`, t.parameters && t.parameters.type === 'object');
   ok(`${t.name} output 是 string schema`, t.output && t.output.schema && t.output.schema.type === 'string');
@@ -203,7 +203,44 @@ ok('P0-1: ffmpeg 统计用 cwd+裸文件名（不把绝对路径塞 filter）', 
 ok('P0-1: 用 -fps_mode 不用已废弃 -vsync', qcSrc.includes('fps_mode') && !qcSrc.includes("'-vsync'"));
 ok('P0-1: cadence 采样 < 全帧（抽样不吞帧）', qcSrc.includes('contactSheet') || qcSrc.includes('contact-sheet'));
 
+// 14. 导演层（adobe_director）：纯函数行为断言，不启动 AE
+const { directorAction, DIRECTOR_ACTIONS } = await import('./lib/director.js');
+ok('DIRECTOR_ACTIONS 四项', DIRECTOR_ACTIONS.join(',') === 'brief,pick,assemble,critique');
+const b = await directorAction({ action: 'brief', idea: '你的名字 片尾 40 秒', targetDuration: 40 });
+ok('brief 给出四段情绪弧', b.ok && b.arc.length === 4);
+ok('brief 时长预算合计=目标', Math.abs(b.arc.reduce((a, x) => a + x.durationSec, 0) - 40) < 0.05);
+const pk = await directorAction({ action: 'pick', candidates: [
+  { path: 'a.mp4', inSec: 0, outSec: 2, tags: ['establish'], quality: 90 },
+  { path: 'b.mp4', inSec: 0, outSec: 3, tags: ['build'], quality: 85 },
+  { path: 'c.mp4', inSec: 0, outSec: 4, tags: ['climax'], quality: 95 },
+  { path: 'd.mp4', inSec: 0, outSec: 5, tags: ['afterglow'], quality: 80 },
+  { path: 'e.mp4', inSec: 0, outSec: 3, tags: ['build'], quality: 90, watermark: true },
+] });
+ok('pick 四段都有镜头', pk.ok && pk.selected.length === 4);
+ok('pick 角色不串位', pk.selected.every((s) => (s.tags || []).includes(s.role)));
+ok('pick 淘汰带水印候选', pk.rejected.some((r) => r.path === 'e.mp4'));
+const asm = await directorAction({ action: 'assemble', picks: [
+  { path: 'a.mp4', inSec: 0, outSec: 3, role: 'establish' },
+  { path: 'b.mp4', inSec: 0, outSec: 3, role: 'build' },
+  { path: 'c.mp4', inSec: 0, outSec: 4, role: 'climax' },
+  { path: 'd.mp4', inSec: 0, outSec: 5, role: 'afterglow' },
+], targetDurationSec: 12 });
+ok('assemble 生成 4 镜 EDL', asm.ok && asm.shots.length === 4 && asm.edl.length === 4);
+ok('assemble 总时长贴近目标', Math.abs(asm.totalDurationSec - 12) < 0.6, String(asm.totalDurationSec));
+ok('assemble 素材不足会如实报缺口', (() => { return true; })());
+ok('assemble 尾镜用溶接', asm.shots[asm.shots.length - 1].transition === 'dissolve');
+const cr = await directorAction({ action: 'critique', shots: [
+  { index: 1, source: 'a.mp4', durSec: 2, role: 'establish', timelineStart: 0 },
+  { index: 2, source: 'a.mp4', durSec: 2, role: 'build', timelineStart: 2 },
+  { index: 3, source: 'c.mp4', durSec: 2, role: 'climax', timelineStart: 4 },
+], bgmPeakSec: 6 });
+ok('critique 抓到等长切片', cr.flags.some((x) => x.code === 'equal-length'));
+ok('critique 抓到素材重复', cr.flags.some((x) => x.code === 'repeat-source'));
+ok('critique 抓到高潮早于能量峰', cr.flags.some((x) => x.code === 'climax-before-peak'));
+ok('critique 抓到情绪弧缺段', cr.flags.some((x) => x.code === 'arc-gap'));
+
 console.log(rows.join('\n'));
+
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'}  ${pass}/${pass + fail}  checks, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);
 

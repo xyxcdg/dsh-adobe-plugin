@@ -37,6 +37,7 @@ import { listActions } from './lib/actions.js';
 import { nativeAction } from './lib/native.js';
 import { cepAction } from './lib/cep.js';
 import { sourceAction } from './lib/source.js';
+import { directorAction } from './lib/director.js';
 
 function parseArgs(argv) {
   const pos = [];
@@ -252,6 +253,24 @@ async function main() {
       if (typeof opt.max === 'string') a.max = Number(opt.max);
       return await sourceAction(a);
     }
+    case 'director': {
+      const action = pos[0] || 'brief';
+      const a = { action };
+      if (typeof opt.idea === 'string') a.idea = opt.idea;
+      if (typeof opt['target-duration'] === 'string') a.targetDuration = Number(opt['target-duration']);
+      if (typeof opt.candidates === 'string') a.candidates = opt.candidates.startsWith('@') ? JSON.parse(fs.readFileSync(opt.candidates.slice(1),'utf8')) : JSON.parse(opt.candidates);
+      if (typeof opt.needs === 'string') a.needs = JSON.parse(opt.needs);
+      if (typeof opt.picks === 'string') a.picks = opt.picks.startsWith('@') ? JSON.parse(fs.readFileSync(opt.picks.slice(1),'utf8')) : JSON.parse(opt.picks);
+      if (typeof opt.bgm === 'string') a.bgm = opt.bgm;
+      if (typeof opt.line === 'string') a.line = opt.line;
+      if (typeof opt['peak-offset'] === 'string') a.peakOffsetSec = Number(opt['peak-offset']);
+      if (typeof opt.shots === 'string') a.shots = opt.shots.startsWith('@') ? JSON.parse(fs.readFileSync(opt.shots.slice(1),'utf8')) : JSON.parse(opt.shots);
+      if (typeof opt['target-duration-sec'] === 'string') a.targetDurationSec = Number(opt['target-duration-sec']);
+      if (typeof opt['breath-sec'] === 'string') a.breathSec = Number(opt['breath-sec']);
+      if (typeof opt['bgm-peak'] === 'string') a.bgmPeakSec = Number(opt['bgm-peak']);
+      if (typeof opt['line-start'] === 'string') a.lineStartSec = Number(opt['line-start']);
+      return await directorAction(a);
+    }
     case undefined:
     case '-h':
     case '--help':
@@ -273,6 +292,7 @@ async function main() {
           'node cli.mjs clip-quality <video.mp4> [--audio-json f] [--wav f] [--max sec] [--ref f] [--out f] [--python exe]',
           'node cli.mjs native <probe|scan|verify|plan> [target|dir] [--paths a,b] [--strict] [--recursive] [--max n] [--bpm n] [--offset s] [--duration s] [--beat-step n] [--sources a,b] [--license lic.json] [--allow-edited] [--auth-note "说明"] [--python exe]',
           'node cli.mjs source <guide|probe|value|measure|align> [--file f] [--dir d] [--bgm f] [--line f] [--breath-sec s] [--max n]',
+          'node cli.mjs director <brief|pick|assemble|critique> [--idea "..."] [--target-duration s] [--candidates @f.json] [--picks @f.json] [--bgm f] [--line f] [--shots @f.json]',
           'node cli.mjs tools',
         ],
       };

@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-纯工具插件（**无前端面板**；另有同源 HTTP 入口，默认前缀 `/adobe`，见 `lib/http.js`）：宿主半注册 **17 个工具** —— AE 高层动作库（64 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）** / **CEP 扩展管理（在 Adobe 里装插件）**。
+纯工具插件（**无前端面板**；另有同源 HTTP 入口，默认前缀 `/adobe`，见 `lib/http.js`）：宿主半注册 **18 个工具** —— AE 高层动作库（64 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）** / **CEP 扩展管理（在 Adobe 里装插件）** / **导演层（像一个人在剪）**。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -361,7 +361,7 @@ dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-
 
 ## 四、使用
 
-### 1) AI 工具（宿主注册的 17 个）
+### 1) AI 工具（宿主注册的 18 个）
 - `adobe_status { deep? }` — 检测 AE/PS/PR（`deep=true` 附带 exe 大小/mtime）
 - `adobe_ae_script { code, project?, save?, timeoutMs?, quit? }` — 跑 ExtendScript
 - `adobe_ae_render { project, comp?, compIndex?, output?, startFrame?, endFrame?, frameStep?, omTemplate?, rsTemplate?, continueRender?, timeoutMs? }` — 后台渲染
@@ -595,3 +595,18 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 - 台词时间码来自字幕 srt 时最准；只有音频时用 VAD（阈值 = max(噪声底×4, 峰值×6%)），静音/纯音乐的「段」不等于「台词」。
 - 语义适配（「这首歌配这句台词」）仍是人/模型判断，工具只给可量化的时间与能量事实。
 - 价值分主要是**技术规格扣分**（分辨率/码率），水印/角标/字幕烧伤的像素级检测交给 `adobe_native verify`（已有），两者互补。
+
+## 一之五、导演层：像一个人在剪（`adobe_director`，2026-12-29 新增，工具 17→18）
+
+素材价值认定（`adobe_source`）回答「这个镜头配不配用」；导演层回答「整支片怎么想、怎么取、怎么排、哪里不像人」。四个动作都是纯函数（只在需要测 BGM 时调 ffmpeg/Python），不启动 Adobe：
+
+| action | 作用 | 关键参数 |
+|---|---|---|
+| `brief` | 从一句想法展开剪辑构思：四段情绪弧（起/承/转/合，各带「要靠什么镜头」的话）+ 时长预算（20/30/30/20%）+ 必须找到的镜头清单 + 音频方案 + 禁忌 | `idea`、`targetDuration` |
+| `pick` | 对候选素材取舍：按角色（establish/build/climax/afterglow）选分最高的、未用过的，输出入选/淘汰与逐条理由；带水印/字幕烧伤直接扣 35 分；检查情绪弧缺口与重复 | `candidates`、`needs` |
+| `assemble` | 把选定镜头排成 EDL：每镜 in/out/时长/作用/转场/为什么这样切；有 BGM 时算 lead-in 让台词落在高潮段内、把高潮镜切点压到能量峰后 0.15s；按目标时长或 BGM 时长铺满/压缩，素材不够如实报缺口 | `picks`、`bgm`、`line`、`targetDurationSec`、`breathSec` |
+| `critique` | 像审片挑毛病：等长切片（标准差/均值 <0.12）、尾镜不比前面长、同一素材重复、情绪弧缺段、高潮早于能量峰、切点盖台词 | `shots` 或直接传 `assemble` 的计划 JSON |
+
+**本机实测（合成夹具）**：`brief` 目标 40s → 时长预算 8/12/12/8；`pick` 5 个候选 → 4 段各入选 1 个、带水印的被淘汰；`assemble` 5 镜 + 10s 夹具 BGM + 台词 srt → 台词首现 3s 早于高潮段，整体后置 2s 后落在 5s，画面内容压缩 20% 收进 10s，尾镜 2.32s 溶接；`critique` 抓到「台词落在第 3 镜内部」并给修法。`verify-actions.mjs` 431/431。
+
+**边界（实话）**：`brief` 的「情绪弧分配」和「禁忌」是通用的剪辑经验（节点式规则），不是对某一部片的专属判断；`pick` 的 `quality` 分要由人/上游给（`source value` 可给分辨率/码率技术分），工具只做排序与缺口检查；`critique` 抓的是结构性机械感（等长/重复/缺段/错位），抓不到「审美不好」。
