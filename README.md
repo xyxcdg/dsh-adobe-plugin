@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-纯工具插件（**无前端/无 HTTP 路由**）：宿主半注册 **13 个工具** —— AE 高层动作库（49 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）**。
+纯工具插件（**无前端/无 HTTP 路由**）：宿主半注册 **15 个工具** —— AE 高层动作库（58 个）/ PR 动作库（8 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）**。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | 执行任意 ExtendScript | ✅ | ✅ | ✅ | AE: `AfterFX.exe -noui -r`；PS: COM `Photoshop.Application.DoJavaScript`；PR: pymiere CEP 桥 |
 | 返回值/结果回传 | ✅ | ✅ | ✅ | ExtendScript `File` 写 UTF-8 JSON 信封 / DoJavaScript 返回串 |
-| **AE 高层动作库（49 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
+| **AE 高层动作库（58 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
 | **PR 高层动作（8 个，JSON 参数）** | — | — | ✅ | `lib/pr-actions/*.jsx` + `lib/pr-actions.js`，pymiere 驱动 |
 | **手法复刻（视频 → 反推手法 → 1:1 重建 → 存模板）** | ✅ | — | — | `lib/replicate.js` + `scripts/replicate-analyze.py`（ffmpeg/numpy 量化节奏/卡点/色弧/闪光） |
 | **多动作串联（一次 AE 启动跑完整链）** | ✅ | — | — | `steps:[{name,params}]`，每步独立 try + 遇错即停开关 |
@@ -26,7 +26,7 @@
 | 命令行驱动 | ✅ | ✅ | ✅ | `node cli.mjs ...` |
 | 自检 | ✅ | ✅ | ✅ | `node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-pr-actions.mjs` + `node verify-replicate.mjs` |
 
-### AE 高层动作（49 个，`adobe_ae_action` / `node cli.mjs actions`）
+### AE 高层动作（58 个，`adobe_ae_action` / `node cli.mjs actions`）
 
 | 动作 | 作用 | 关键参数 |
 |---|---|---|
@@ -70,6 +70,36 @@
 | `transition.twist` | 旋转扭曲（替代路线）：旋转+纵向压扁+回弹，可选 Echo 残影 | `times`、`turns`、`squeeze`、`duration`、`echo` |
 
 实测（AE 2025，重开工程回读）：`ballA` 2 个蒙版各 2 个路径关键帧、羽化 10px；`cardB` 三条 3D 旋转 Y 键、1.2s 处 45°；`ballC` 旋转中点缩放 [135,30,100]。液化/网格/贝塞尔扭曲无法脚本写控制网格，`transition.twist` 明确标注为旋转+压扁替代。
+
+### 木偶 / 纸偶动画（cut-out）与逐帧定格（2026-12-27，动作 55→58）
+
+| 动作 | 作用 | 关键参数 |
+|---|---|---|
+| `rig.cutout` | 纸偶整机装配：已有部件图层 → 关节 null（`setParentWithJump` 保位）+ 父级链 + 姿态关键帧（可 HOLD） | `parts:[{layer,name?,x,y,parent?,rotations?,positions?}]`、`hold` |
+| `asset.sequence` | 图片序列导入（逐帧/定格）：序列识别 + `conformFrameRate` 低帧率 + 适配画面 + 可选循环/Posterize | `dir` 或 `path`、`prefix`、`ext`、`frameRate`（默认 12） |
+| `anim.step` | 逐格量化（on twos/threes）：关键帧吸附到 N fps 网格并设 HOLD，真改时间线 | `fps`、`hold`、`props`、`offset` |
+
+实测（AE 2025，2026-12-27）：8 帧 `h_00001..08` → 一个素材项，`conformFrameRate=12` 生效（0.267s→0.667s）；
+部件 `body` 绑定 → `J_body_j`、`arm` 绑定 → `J_arm_j`（parent=`J_body_j`），arm 旋转 3 键 `[0,35,-20]`，HOLD 后中点值为 0（校验通过）。
+
+**边界**：
+- AE 2025 脚本无法创建 Puppet Pin（`ADBE FreePin3` 能加效果，但 `ARAP Group` 下 pin 不可新建）；可脚本的木偶路线 = 关节 null 链 + 部件父子绑定。
+- 单张合并图做不出部件级木偶，必须先分层（PS 拆部件 → 分层 PSD → `adobe_interop.psd2ae` 进 AE）。
+- 定格感 = 低 conform 帧率 + 关键帧 HOLD，不是位置抖动凑出来的。
+- **默认规格 1920×1080 / 60fps**（`comp.create` 不传尺寸与帧率就用它）；只有做定格逐帧时才显式降帧。
+
+### Adobe 联合使用规则（写进 lib/rules.js，`adobe_interop{action:'plan'}` 会一并返回）
+
+| 软件 | 角色 | 干什么 |
+|---|---|---|
+| Photoshop | 素材生产层 | 分层抠图/拆部件、色彩质感、文字排版稿、逐帧单帧 |
+| After Effects | 动画合成层 | 关键帧/表达式、木偶关节与父子链、摄像机与 3D、粒子光效调色 |
+| Premiere Pro | 剪辑时间线层 | 多机位/长片剪辑、音频对轨混音、卡点排片、字幕 |
+| Media Encoder | 交付编码层 | 批量转码、多平台版本导出 |
+
+- 跨程序一律以「分层 PSD / 渲染中间件 / 序列帧」为桥；Dynamic Link 没有脚本接口。
+- 长片剪辑不进 AE：AE 只出「镜头件」，PR 负责时间线与音频。
+- 木偶动画链：PS 拆部件 → PSD 进 AE → AE 建关节与父子 → 姿态关键帧（可 HOLD）→ AE 渲染 → PR 排片 → 导出。
 
 ### 学习批（2026-12-27，动作 42→46）
 
@@ -305,7 +335,7 @@ node cli.mjs ps-script D:\work\hello.jsx
 node cli.mjs ae-render D:\work\a.aep --comp Main --output D:\out\main.mp4
 node cli.mjs run pr D:\work\hello.jsx
 
-node cli.mjs actions                                  # 列 49 个动作与参数
+node cli.mjs actions                                  # 列 58 个动作与参数
 node cli.mjs action comp.create --params '{"name":"T","width":1920,"height":1080}'
 node cli.mjs action --steps @chain.json --project D:\work\a.aep --save
 node cli.mjs inspect --project D:\work\a.aep --comp Main --depth 3
@@ -335,7 +365,7 @@ node cli.mjs qc --project D:\work\a.aep --comp Main --roi 0.25,0.15,0.5,0.4 --ou
 node selftest.mjs                                  # 文件完整性 + 工具形状 + 应用检测
 node selftest.mjs --deep                           # 额外 stat 各 exe
 node selftest.mjs --run ps                         # 真跑一次（会启动 Photoshop）
-node verify-actions.mjs                            # AE 动作库静态自检（274 项，不需要 AE 在跑）
+node verify-actions.mjs                            # AE 动作库静态自检（380 项，不需要 AE 在跑）
 node verify-pr-actions.mjs                         # PR 动作库静态自检（90 项）
 node verify-replicate.mjs                          # 复刻引擎静态自检（26 项）
 node verify-native.mjs                             # 原生素材审计静态自检（28 项，合成图夹具）
@@ -381,7 +411,7 @@ dsh-adobe-plugin/
 ├─ index.js                # 宿主半：仅注册工具（无 HTTP 路由）
 ├─ lib/core.js             # 全部宿主逻辑（检测/执行/动作/检查/渲染/工具定义）
 ├─ lib/actions.js          # 动作注册表 + 参数校验 + 脚本体组装 + ExtendScript 助手
-├─ lib/actions/*.jsx       # 49 个 AE 动作模板（可直接编辑，按 mtime 热读）
+├─ lib/actions/*.jsx       # 58 个 AE 动作模板（可直接编辑，按 mtime 热读）
 ├─ lib/pr-actions.js       # PR 动作注册表 + 校验 + 脚本体组装
 ├─ lib/pr-actions/*.jsx    # 8 个 PR 动作模板（pymiere 内执行）
 ├─ lib/replicate.js        # 复刻引擎（analyze/rebuild/save/list）
@@ -471,6 +501,8 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 - **文本 animator 白名单 / `setValueAtTime` / 图层顺序**：见第五节。
 - **去水印只能在源级做**：用 `delogo` 或换干净素材；裁切 + 环形位移滤镜无法真正去掉角落 UP 主水印。
 - **验收判据**：`ffprobe` 读规格（时长 / 分辨率 / 帧率 / 音轨）+ 抽帧拼 contact sheet 人眼核，缺一不算通过；命令行退出码、页面 200 都不能当成片合格的证据。
+
+
 
 
 
