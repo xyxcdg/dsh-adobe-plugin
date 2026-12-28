@@ -1,7 +1,7 @@
 # @local/adobe — DSH Adobe 全家桶操控插件
 
 在 DSH 里用 AI（或命令行）直接驱动 Adobe 应用：**After Effects / Photoshop / Premiere Pro**。
-纯工具插件（**无前端面板**；另有同源 HTTP 入口，默认前缀 `/adobe`，见 `lib/http.js`）：宿主半注册 **20 个工具** —— AE 高层动作库（64 个）/ PR 动作库（22 个）/ PS 动作库（20 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）** / **CEP 扩展管理（在 Adobe 里装插件）** / **导演层（像一个人在剪）** / **能力全景与边界（`adobe_guide`）**。
+纯工具插件（**无前端面板**；另有同源 HTTP 入口，默认前缀 `/adobe`，见 `lib/http.js`）：宿主半注册 **20 个工具** —— AE 高层动作库（64 个）/ PR 动作库（29 个）/ PS 动作库（20 个）/ 结构检查 / **复刻引擎** / **GPU 硬件转码** / **跨程序联动（PS↔AE↔PR）** / **类型片导演预设（AI 剪辑师）** / **CEP 扩展管理（在 Adobe 里装插件）** / **导演层（像一个人在剪）** / **能力全景与边界（`adobe_guide`）**。
 
 **设计目标**：让 agent 不必手写几十行 ExtendScript 就能操作真实工程 —— 「打开 .aep → 一批动作 → 保存 → 读回验证」是一条命令的事。
 
@@ -12,7 +12,7 @@
 | 执行任意 ExtendScript | ✅ | ✅ | ✅ | AE: `AfterFX.exe -noui -r`；PS: COM `Photoshop.Application.DoJavaScript`；PR: pymiere CEP 桥 |
 | 返回值/结果回传 | ✅ | ✅ | ✅ | ExtendScript `File` 写 UTF-8 JSON 信封 / DoJavaScript 返回串 |
 | **AE 高层动作库（64 个，JSON 参数）** | ✅ | — | — | `lib/actions/*.jsx` 模板 + `lib/actions.js` 注册/校验/组装 |
-| **PR 高层动作（22 个，JSON 参数）** | — | — | ✅ | `lib/pr-actions/*.jsx` + `lib/pr-actions.js`，pymiere 驱动 |
+| **PR 高层动作（29 个，JSON 参数）** | — | — | ✅ | `lib/pr-actions/*.jsx` + `lib/pr-actions.js`，pymiere 驱动 |
 | **PS 高层动作（20 个，JSON 参数）** | — | ✅ | — | `lib/ps-actions/*.jsx` + `lib/ps-actions.js`，COM DoJavaScript 驱动 |
 | **手法复刻（视频 → 反推手法 → 1:1 重建 → 存模板）** | ✅ | — | — | `lib/replicate.js` + `scripts/replicate-analyze.py`（ffmpeg/numpy 量化节奏/卡点/色弧/闪光） |
 | **多动作串联（一次 AE 启动跑完整链）** | ✅ | — | — | `steps:[{name,params}]`，每步独立 try + 遇错即停开关 |
@@ -155,7 +155,7 @@
 
 
 
-### PR 高层动作（22 个，`adobe_pr_action` / `node cli.mjs pr-action`）
+### PR 高层动作（29 个，`adobe_pr_action` / `node cli.mjs pr-action`）
 
 | 动作 | 作用 | 关键参数 |
 |---|---|---|
@@ -181,6 +181,13 @@
 | `pr.clip.disable` | 启用/禁用片段（对比版本、临时屏蔽） | targets[{index/atSec,disabled}] |
 | `pr.audio.gain` | 音频增益与淡入淡出（dB→线性写 Volume 关键帧） | track、db、fadeInSec、fadeOutSec |
 | `pr.project.save` | 保存工程（save 或 saveAs），回读真实路径 | saveAs? |
+| `pr.project.info` | 工程只读总览：路径/活动序列/全部序列/素材与 bin 树（先看结构再改） | maxItems? |
+| `pr.clip.inspect` | 片段只读检视：组件（matchName）、参数值/是否带关键帧/关键帧列表（改之前先看） | track、media、index/atSec、includeKeys? |
+| `pr.clip.transform` | 改片段基础变换并逐条回读：不透明度/位置/缩放(含等比)/旋转/锚点（对标 AE 图层变换） | edits[{index/atSec,opacity,position,anchor,scale,scaleX,uniform,rotation}] |
+| `pr.clip.prop` | 通用组件参数静态写入（内置变换或任意已加效果参数），按组件/参数名定位并回读校验 | component?、property、value |
+| `pr.clip.keyframes` | 通用参数关键帧：任意组件参数打 key（淡入淡出/位移动画/效果参数），逐键回读 | property、keys[{atSec\|relSec,value,interp}]、interpolation、clear? |
+| `pr.effect.list` | 列本机 qe 可添加的视频/音频效果名（可关键词过滤；`pr.effect.add` 的 name 来源） | media、match?、limit? |
+| `pr.effect.add` | 给片段添加视频/音频效果（qe 路径），回读组件数量/名称 | name、track、media、index/atSec |
 
 ### PS 高层动作（20 个，`adobe_ps_action` / `node cli.mjs ps-action`）
 
@@ -378,7 +385,7 @@ dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-
 - `adobe_ae_inspect { comp?, depth?, maxLayers?, props?, keyframes?, project?, timeoutMs? }` — **结构只读检查**
 - `adobe_ps_script { code, timeoutMs?, quit? }` — 跑 JSX（COM）
 - `adobe_pr_script { code, timeoutMs?, python? }` — 跑 JSX（pymiere）
-- `adobe_pr_action { action?, params?, steps?, python?, timeoutMs? }` — **PR 高层动作 / 多步链**（22 个：建/开/导入/设置序列、字幕轨、XML/单帧/预设导出、片段修剪/删除/变速/禁用、音频增益、保存工程）
+- `adobe_pr_action { action?, params?, steps?, python?, timeoutMs? }` — **PR 高层动作 / 多步链**（29 个：建/开/导入/设置序列、字幕轨、XML/单帧/预设导出、片段修剪/删除/变速/禁用、音频增益、保存工程、工程与片段只读检视、片段变换/参数/关键帧、效果清单与添加）
 - `adobe_ps_action { action?, params?, steps?, dryRun?, timeoutMs? }` — **PS 高层动作 / 多步链**（20 个：建/开/缩放/裁剪/拼合文档、图层树/新建/文本/样式、选择主体、基础调色、PNG/JPG/WEBP/PSD 导出、批量导出、动作播放、智能对象换图）
 - `adobe_replicate { action: 'analyze'|'rebuild'|'save'|'list', video?, profile?, profilePath?, clipsDir?, compName?, width?, height?, fps?, duration?, texts?, flashes?, grade?, vibrance?, templateId?, outDir? }` — **手法复刻**：analyze=把视频反推成手法档案；rebuild=按档案在 AE 里 1:1 搭出合成；save=把档案存成可复用模板；list=列已有模板
 - `adobe_run { app: 'ae'|'ps'|'pr', code, timeoutMs?, quit? }` — 通用入口
@@ -443,7 +450,7 @@ node selftest.mjs                                  # 文件完整性 + 工具形
 node selftest.mjs --deep                           # 额外 stat 各 exe
 node selftest.mjs --run ps                         # 真跑一次（会启动 Photoshop）
 node verify-actions.mjs                            # AE 动作库静态自检（380 项，不需要 AE 在跑）
-node verify-pr-actions.mjs                         # PR 动作库静态自检（90 项）
+node verify-pr-actions.mjs                         # PR 动作库静态自检（268 项）
 node verify-replicate.mjs                          # 复刻引擎静态自检（26 项）
 node verify-native.mjs                             # 原生素材审计静态自检（28 项，合成图夹具）
 node verify-qc.mjs                                 # 成片质检回归自检（真冻帧/ROI 局部动作/带标签抽帧/sha256，需要 ffmpeg）
@@ -490,7 +497,7 @@ dsh-adobe-plugin/
 ├─ lib/actions.js          # 动作注册表 + 参数校验 + 脚本体组装 + ExtendScript 助手
 ├─ lib/actions/*.jsx       # 64 个 AE 动作模板（可直接编辑，按 mtime 热读）
 ├─ lib/pr-actions.js       # PR 动作注册表 + 校验 + 脚本体组装
-├─ lib/pr-actions/*.jsx    # 22 个 PR 动作模板（pymiere 内执行）
+├─ lib/pr-actions/*.jsx    # 29 个 PR 动作模板（pymiere 内执行）
 ├─ lib/ps-actions.js       # PS 动作注册表 + 校验 + 脚本体组装
 ├─ lib/ps-actions/*.jsx    # 20 个 PS 动作模板（COM DoJavaScript 内执行）
 ├─ lib/replicate.js        # 复刻引擎（analyze/rebuild/save/list）
@@ -506,7 +513,7 @@ dsh-adobe-plugin/
 ├─ cli.mjs                 # 命令行入口
 ├─ selftest.mjs            # 自检（环境/工具形状）
 ├─ verify-actions.mjs      # AE 动作库静态自检（274 项）
-├─ verify-pr-actions.mjs   # PR 动作库静态自检（202 项）
+├─ verify-pr-actions.mjs   # PR 动作库静态自检（268 项）
 ├─ verify-ps-actions.mjs   # PS 动作库静态自检（169 项）
 ├─ verify-replicate.mjs    # 复刻引擎静态自检（26 项）
 ├─ verify-native.mjs       # 原生素材审计静态自检（28 项）

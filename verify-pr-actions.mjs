@@ -1,5 +1,5 @@
 // verify-pr-actions.mjs —— Premiere 动作库静态自测（不需要 Premiere 在跑）
-// 判据：①22 个动作齐 ②每个模板能拼成可解析的 ES3 脚本体 ③参数预检能挡住错误
+// 判据：①29 个动作齐 ②每个模板能拼成可解析的 ES3 脚本体 ③参数预检能挡住错误
 //       ④steps 串联可拼接 ⑤core.js 已把 adobe_pr_action 注册进工具表（enum 长度=动作数）
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,7 +22,7 @@ function parses(code) {
 }
 
 // 1. 清单完整性
-ok('PR 动作数 = 22', PR_ACTIONS.length === 22, `实际 ${PR_ACTIONS.length}`);
+ok('PR 动作数 = 29', PR_ACTIONS.length === 29, `实际 ${PR_ACTIONS.length}`);
 for (const a of PR_ACTIONS) {
   const f = path.join(PR_ACTION_DIR, a.file);
   ok(`模板存在 ${a.name}`, fs.existsSync(f), f);
@@ -57,6 +57,13 @@ const sampleParams = {
   'pr.clip.disable': { targets: [{ index: 0 }] },
   'pr.audio.gain': { track: 0, db: -6, fadeInSec: 0.2, fadeOutSec: 0.5 },
   'pr.project.save': {},
+  'pr.project.info': { maxItems: 20 },
+  'pr.clip.inspect': { track: 0, index: 0 },
+  'pr.clip.transform': { edits: [{ index: 0, opacity: 80, position: [0.5, 0.5], scale: 110, rotation: 5 }] },
+  'pr.clip.prop': { component: 'motion', property: 'rotation', value: 10 },
+  'pr.clip.keyframes': { component: 'opacity', property: 'opacity', keys: [{ atSec: 0, value: 100 }, { atSec: 1, value: 0 }] },
+  'pr.effect.list': { media: 'video', match: 'blur' },
+  'pr.effect.add': { name: '高斯模糊', index: 0 },
 };
 for (const a of PR_ACTIONS) {
   const p = sampleParams[a.name];
@@ -73,12 +80,16 @@ ok('未知动作错误里列出可用名', /pr\.seq\.build/.test(validatePrActio
 ok('缺必填被挡（build 缺 name）', validatePrAction('pr.seq.build', { clips: [] }).ok === false);
 ok('缺必填被挡（beat 缺 bpm）', validatePrAction('pr.beat.markers', {}).ok === false);
 ok('缺必填被挡（export 缺 output）', validatePrAction('pr.seq.export', {}).ok === false);
+
 ok('可选参数的动作空参通过（info）', validatePrAction('pr.seq.info', {}).ok === true);
+ok('缺必填被挡（clip.transform 缺 edits）', validatePrAction('pr.clip.transform', {}).ok === false);
+ok('缺必填被挡（clip.keyframes 缺 keys）', validatePrAction('pr.clip.keyframes', { property: 'opacity' }).ok === false);
+ok('缺必填被挡（effect.add 缺 name）', validatePrAction('pr.effect.add', {}).ok === false);
 
 // 4. 每个模板体都调用 PR_HELPERS 里的助手（说明依赖注入成立）
 for (const a of PR_ACTIONS) {
   const body = fs.readFileSync(path.join(PR_ACTION_DIR, a.file), 'utf8');
-  const usesHelper = /(__pr(Seq|EnsureItem|ApplyInOut|Num|IsArr|InList|Ticks|Time|Track|ClipAt|FindComp|CompProp|CompNames|Qe|FileSize|Bool|SettingsBrief|SeqList))/.test(body) || a.name === 'pr.seq.info';
+  const usesHelper = /(__pr(Seq|EnsureItem|ApplyInOut|Num|IsArr|InList|Ticks|Time|Track|ClipAt|FindComp|CompProp|CompNames|Qe|FileSize|Bool|SettingsBrief|SeqList|SeqEndSec|ResolveClip|ResolveCP|PropIndex|ValIn|ValOut|ValEq|InterpCode|Lc))/.test(body) || a.name === 'pr.seq.info';
   ok(`${a.name} 使用 PR 助手或为纯检视`, usesHelper);
 }
 ok('PR_HELPERS 定义 __prSeq', PR_HELPERS.indexOf('function __prSeq') >= 0);

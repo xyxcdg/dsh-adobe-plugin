@@ -71,7 +71,7 @@ async function main() {
     check('buildStepsCode 可组装', stepsProbe.includes('__stop') && stepsProbe.includes('marker.add'));
     check('详细自检入口存在（node verify-actions.mjs）', fs.existsSync(path.join(PLUGIN_DIR, 'verify-actions.mjs')));
     const prAct = await import('./lib/pr-actions.js');
-    check('PR 动作数 = 22', prAct.listPrActions().length === 22, prAct.listPrActions().length);
+    check('PR 动作数 = 29', prAct.listPrActions().length === 29, prAct.listPrActions().length);
     const psAct = await import('./lib/ps-actions.js');
     check('PS 动作数 = 20', psAct.listPsActions().length === 20, psAct.listPsActions().length);
     check('PS/PR 动作注册进工具表', defs.some((d) => d.name === 'adobe_ps_action') && defs.some((d) => d.name === 'adobe_pr_action'));
