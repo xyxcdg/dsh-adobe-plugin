@@ -83,8 +83,10 @@
 实测（AE 2025，2026-12-27）：8 帧 `h_00001..08` → 一个素材项，`conformFrameRate=12` 生效（0.267s→0.667s）；
 部件 `body` 绑定 → `J_body_j`、`arm` 绑定 → `J_arm_j`（parent=`J_body_j`），arm 旋转 3 键 `[0,35,-20]`，HOLD 后中点值为 0（校验通过）。
 
-**边界**：
-- AE 2025 脚本无法创建 Puppet Pin（`ADBE FreePin3` 能加效果，但 `ARAP Group` 下 pin 不可新建）；可脚本的木偶路线 = 关节 null 链 + 部件父子绑定。
+**边界（2026-12-28 补实测，绑定层已封死）**：
+- **Puppet Pin 建得出来、绑不上去**：`ADBE FreePin3` 能 `addProperty`，`Mesh Atom` / `PosPin Atom` 也能建（`meshTriCount=350` 正常），但 pin 的 `Vtx Index` 恒为 `-1`，`Vtx Offset` / `Type` 写值一律报「属性或父级属性被隐藏」。引擎 1/2 × Outlines 0/1 六组全矩阵、改 pin 位置、写后再读 idx，全部不变；`-aepx` 里只序列化 pin 的归一化 `Position`，顶点绑定不在 XML（属 ARAP 内部二进制）。唯一入口仍是 GUI 手点。
+- **可脚本的木偶路线 A —— 剪纸木偶 FK**：部件层用 `anchorPoint` 钉旋转轴，逐帧 `setValueAtTime` 写髋/膝/肩/肘角度（`ADBE Rotate Z`），父子用位置+旋转复算而非 `parent`，头部/吊线同链。实测 640×640/24fps/72 帧成片，循环校验 `f0→f24` 差 **0.02%**（相位闭合）、半周期 1.67%、最大摆幅 11.82%。
+- **可脚本的木偶路线 B —— Corner Pin 网格**：`ADBE Corner Pin` 四角（`ADBE Corner Pin-0001..0004`）可写可打键，九块铺 3×3 网格 = 连续软体变形；单块验证 `f0→f30` 像素差 **64.1%**、网格版 `f0→f15` 差 **25.47%**。坑：效果组上 `fx.property(matchName)` 会抛错，必须索引枚举；未打键时读四角 `.value` 会抛「数字结果无效（除以零？）」，验收只能走渲染抽帧。
 - 单张合并图做不出部件级木偶，必须先分层（PS 拆部件 → 分层 PSD → `adobe_interop.psd2ae` 进 AE）。
 - 定格感 = 低 conform 帧率 + 关键帧 HOLD，不是位置抖动凑出来的。
 - **默认规格 1920×1080 / 60fps**（`comp.create` 不传尺寸与帧率就用它）；只有做定格逐帧时才显式降帧。
@@ -148,7 +150,8 @@
 | `rig.joints` | 木偶关节 rig：null 关节链 + 父子绑定 + 姿态关键帧 | `joints:[{name,x,y,parent?,rotations?}]`、`attach` |
 
 实测边界（AE 2025，headless）：
-- **Puppet Pin 不能由脚本创建**：`ADBE FreePin3` 可加进效果栈，但 `ARAP Group` 下没有 pin 可加，无 createPin API。`rig.joints` 是 null 关节 + 父子链的替代路线，不冒充网格变形。
+- **Puppet Pin 不能由脚本创建、也绑不上顶点**：`ADBE FreePin3` 可加进效果栈，pin 原子也能建，但 `Vtx Index` 恒 `-1`、`Vtx Offset`/`Type` 报「属性被隐藏」，引擎/Outlines 全矩阵无效。替代两条：剪纸木偶 FK（`anchorPoint` 定轴 + 逐帧 `ADBE Rotate Z`）、Corner Pin 网格（四角可打键，3×3 铺网格）。`rig.joints` 是 null 关节 + 父子链，不冒充网格变形。详见木偶专节。
+- 2D 图层旋转 matchName 是 `ADBE Rotate Z`（`ADBE Rotation` 不存在）；`aerender` 无 `-increment`，抽帧只能整段渲染后 ffmpeg 取。
 - 定向模糊在本机的 matchName 是 `ADBE Motion Blur`（`ADBE Directional Blur` 不存在）。
 - 时间重映射只对预合成/素材层可开（纯色/文字/空对象 `canSetTimeRemapEnabled=false`）；先保留原有首尾键、追加新键后再删多余键。
 - `time.ramp` 的关键帧回读需在保存工程重开后读 `ADBE Time Remapping`；引擎自带的 verify 快照现已纳入 timeRemap。
@@ -642,6 +645,6 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 | `boundaries` | 只看硬边界（每条带 `apps` 与 `verified`） | `detail` |
 | `ensure` | 确保 PR 在运行且 pymiere 桥可用（必要时拉起） | `waitMs`、`autoStart` |
 
-**本机实测（2026-12-28）**：`overview` → apps 三个全 found（AE 2025 / PS 2027 / PR 2026）、counts `ae:64 / pr:22 / ps:20`、pipelines 4 条（木偶·逐帧·宣传片·漫画动态化）、boundaries 20 条（18 条 `verified:true`）、outOfScope 5 条（AI/AU/ID/AME/其他）；`detail:"full"` 给每条边界的完整上下文（例：`ae-headless-empty-project` = 每次 `-noui -r` 都是独立进程 + 空工程，分步调用状态不保留，必须写成 `steps` + `project` + `save`）。
+**本机实测（2026-12-28）**：`overview` → apps 三个全 found（AE 2025 / PS 2027 / PR 2026）、counts `ae:64 / pr:29 / ps:20`、pipelines 4 条（木偶·逐帧·宣传片·漫画动态化）、boundaries 29 条（27 条 `verified:true`）、outOfScope 5 条（AI/AU/ID/AME/其他）；`detail:"full"` 给每条边界的完整上下文（例：`ae-headless-empty-project` = 每次 `-noui -r` 都是独立进程 + 空工程，分步调用状态不保留，必须写成 `steps` + `project` + `save`）。
 
 **边界（实话）**：这是静态知识 + 实测结论的快照，不含实时工程状态；动作是否真能跑仍要靠只读检视（`adobe_ae_inspect` / `pr.seq.info` / `ps.doc.info`）；标 `verified:false` 的条目是文档或推测，不当实测用。

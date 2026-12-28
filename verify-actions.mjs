@@ -243,7 +243,7 @@ ok('critique 抓到情绪弧缺段', cr.flags.some((x) => x.code === 'arc-gap'))
 
 // 15. PR 动作注册表：模板齐、ES3 干净、助手齐、参数预检有效
 const { PR_ACTIONS, PR_HELPERS, PR_ACTION_DIR, buildPrActionCode, validatePrAction, getPrAction } = await import('./lib/pr-actions.js');
-ok('PR 动作数 = 22', PR_ACTIONS.length === 22, `实际 ${PR_ACTIONS.length}`);
+ok('PR 动作数 = 29', PR_ACTIONS.length === 29, `实际 ${PR_ACTIONS.length}`);
 function es3Problems(src) {
   const bad = [];
   if (/=>/.test(src)) bad.push('箭头函数');
