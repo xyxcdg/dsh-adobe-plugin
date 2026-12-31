@@ -1,0 +1,257 @@
+{
+  "schema": "lpcf/1",
+  "id": "@local/adobe",
+  "name": "DSH Adobe 全家桶操控插件",
+  "version": "1.15.0",
+  "layer": "host",
+  "summary": "驱动 After Effects / Photoshop / Premiere Pro：AE 64 动作、PR 29 动作、PS 20 动作、多步串联与撤销组回滚、渲染与闭环质检、成片复刻、NVENC 转码、跨程序联动、导演预设、CEP 扩展管理与能力边界；另挂同源 HTTP 入口 /adobe。",
+  "entry": {
+    "host": "./index.js"
+  },
+  "provides": {
+    "tools": [
+      "adobe_status",
+      "adobe_run",
+      "adobe_ae_script",
+      "adobe_ae_action",
+      "adobe_ae_inspect",
+      "adobe_ae_render",
+      "adobe_ae_qc",
+      "adobe_ps_script",
+      "adobe_ps_action",
+      "adobe_pr_script",
+      "adobe_pr_action",
+      "adobe_replicate",
+      "adobe_gpu",
+      "adobe_interop",
+      "adobe_genre",
+      "adobe_native",
+      "adobe_cep",
+      "adobe_source",
+      "adobe_director",
+      "adobe_guide"
+    ],
+    "routes": [
+      "/adobe",
+      "/adobe/status",
+      "/adobe/actions",
+      "/adobe/rules",
+      "/adobe/tools",
+      "/adobe/tool"
+    ],
+    "panels": [],
+    "actions": [
+      "comp.create",
+      "layer.stagger",
+      "layer.offset",
+      "layer.trim",
+      "layer.rename",
+      "layer.precomp",
+      "prop.ease",
+      "prop.expression",
+      "prop.align",
+      "time.remap",
+      "asset.replace",
+      "text.batch",
+      "render.queue",
+      "marker.add",
+      "ease.preset",
+      "expression.library",
+      "ease.curve",
+      "shape.create",
+      "shape.trimpath",
+      "layer.array",
+      "text.animator",
+      "data.driven",
+      "null.control",
+      "mask.create",
+      "audio.keys",
+      "camera.rig",
+      "text.style",
+      "text.karaoke",
+      "text.caption",
+      "layer.strobe",
+      "transition.flash",
+      "transform.motion",
+      "beat.sync",
+      "color.grade",
+      "keying.chroma",
+      "keying.luma",
+      "matte.track",
+      "pip.layout",
+      "grade.filmic",
+      "smooth.retime",
+      "keyframe.shape",
+      "fx.glow",
+      "fx.particles",
+      "fx.lightsweep",
+      "fx.zoomblur",
+      "fx.glitch",
+      "fx.echoTrail",
+      "text.counter",
+      "text.wave",
+      "time.ramp",
+      "transition.whip",
+      "transition.wipe",
+      "transition.flip3d",
+      "transition.twist",
+      "rig.joints",
+      "rig.cutout",
+      "asset.sequence",
+      "anim.step",
+      "text.scramble",
+      "text.box",
+      "path.follow",
+      "anim.onion",
+      "expr.bake",
+      "shape.morph",
+      "pr.seq.build",
+      "pr.seq.place",
+      "pr.seq.markers",
+      "pr.beat.markers",
+      "pr.seq.autocut",
+      "pr.seq.transition",
+      "pr.seq.export",
+      "pr.seq.exportPresets",
+      "pr.seq.exportFrame",
+      "pr.seq.xml",
+      "pr.seq.new",
+      "pr.seq.open",
+      "pr.seq.import",
+      "pr.seq.settings",
+      "pr.seq.caption",
+      "pr.clip.trim",
+      "pr.clip.remove",
+      "pr.clip.speed",
+      "pr.clip.disable",
+      "pr.audio.gain",
+      "pr.project.save",
+      "pr.seq.info",
+      "pr.project.info",
+      "pr.clip.inspect",
+      "pr.clip.transform",
+      "pr.clip.prop",
+      "pr.clip.keyframes",
+      "pr.effect.list",
+      "pr.effect.add",
+      "ps.doc.create",
+      "ps.doc.open",
+      "ps.doc.info",
+      "ps.doc.resize",
+      "ps.doc.crop",
+      "ps.doc.flatten",
+      "ps.doc.save",
+      "ps.layer.list",
+      "ps.layer.create",
+      "ps.layer.text",
+      "ps.layer.style",
+      "ps.select.subject",
+      "ps.adjust.basic",
+      "ps.export.png",
+      "ps.export.jpg",
+      "ps.export.webp",
+      "ps.export.psd",
+      "ps.batch.export",
+      "ps.action.play",
+      "ps.smart.replace"
+    ]
+  },
+  "capabilities": [
+    {
+      "id": "ae-action-library",
+      "title": "AE 高层动作库（64 动作；steps 多步串联、dryRun 预检、undo 组失败回滚）",
+      "status": "stable",
+      "tools": [
+        "adobe_ae_action",
+        "adobe_run",
+        "adobe_ae_script"
+      ]
+    },
+    {
+      "id": "ps-action-library",
+      "title": "PS 高层动作库（20 动作，COM DoJavaScript，执行后回读改动）",
+      "status": "stable",
+      "tools": [
+        "adobe_ps_action",
+        "adobe_ps_script"
+      ]
+    },
+    {
+      "id": "pr-action-library",
+      "title": "PR 高层动作库（29 动作，pymiere/CEP 桥，逐条回报成功与失败）",
+      "status": "stable",
+      "tools": [
+        "adobe_pr_action",
+        "adobe_pr_script"
+      ]
+    },
+    {
+      "id": "inspect-render-qc",
+      "title": "AE 结构只读检查 + aerender 后台渲染 + 渲染成片闭环质检（黑帧/冻帧/运动峰/抽帧）",
+      "status": "stable",
+      "tools": [
+        "adobe_ae_inspect",
+        "adobe_ae_render",
+        "adobe_ae_qc"
+      ]
+    },
+    {
+      "id": "replicate",
+      "title": "成片复刻引擎（analyze 反推手法档案 → rebuild 生成 AE 构建脚本 → save/list 模板）",
+      "status": "stable",
+      "tools": [
+        "adobe_replicate"
+      ]
+    },
+    {
+      "id": "gpu-interop",
+      "title": "NVENC 硬件转码（软编回落、delogo、缩放）+ AE↔PR↔PS 跨程序联动",
+      "status": "stable",
+      "tools": [
+        "adobe_gpu",
+        "adobe_interop"
+      ]
+    },
+    {
+      "id": "director-source-native",
+      "title": "类型片导演预设、导演层构思/取舍/时间线/审片、素材价值与能量峰对齐、原生素材审计与节拍切割",
+      "status": "stable",
+      "tools": [
+        "adobe_genre",
+        "adobe_director",
+        "adobe_source",
+        "adobe_native"
+      ]
+    },
+    {
+      "id": "cep-guide",
+      "title": "CEP 扩展管理（list/status/debug/scaffold/install/uninstall/restore）+ 能力全景与实测硬边界",
+      "status": "stable",
+      "tools": [
+        "adobe_cep",
+        "adobe_guide"
+      ]
+    }
+  ],
+  "selftest": [
+    "node selftest.mjs",
+    "node verify-actions.mjs"
+  ],
+  "depends": {
+    "runtime": [
+      "node"
+    ],
+    "external": [
+      "After Effects（AfterFX.exe / aerender.exe）",
+      "Photoshop（COM 自动化）",
+      "Premiere Pro + pymiere",
+      "ffmpeg / ffprobe",
+      "Python（numpy 等，部分分析/复刻功能）",
+      "NVIDIA NVENC（可选，无则软编回落）"
+    ]
+  },
+  "degrade": "工具与 HTTP 两个入口都用探测式挂载：ctx.inject / webServer.register 失败只记日志并跳过（少工具或少路由，绝不外抛）；每个工具 execute 顶层 try/catch 把错误当结果返回；http.enabled=false 可关闭 HTTP，auth 可设 anonymous/required/deny，写操作需 x-adobe 头（可配 token）；未安装对应 Adobe 应用时 adobe_status 如实报告、相关工具返回清晰错误；缺 ffmpeg/ffprobe/NVENC 时自动回落软编或报告能力不可用；AE 动作失败尽力 app.undo() 并回报 undone。",
+  "docs": [
+    "README.md"
+  ]
+}
