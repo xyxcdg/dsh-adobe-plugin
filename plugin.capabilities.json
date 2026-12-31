@@ -2,7 +2,7 @@
   "schema": "lpcf/1",
   "id": "@local/adobe",
   "name": "DSH Adobe 全家桶操控插件",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "layer": "host",
   "summary": "驱动 After Effects / Photoshop / Premiere Pro：AE 64 动作、PR 29 动作、PS 20 动作、多步串联与撤销组回滚、渲染与闭环质检、成片复刻、NVENC 转码、跨程序联动、导演预设、CEP 扩展管理与能力边界；另挂同源 HTTP 入口 /adobe。",
   "entry": {
@@ -231,11 +231,20 @@
         "adobe_cep",
         "adobe_guide"
       ]
+    },
+    {
+      "id": "guide-index",
+      "title": "只读检索索引 adobe_guide action=index：按 app/query/limit 查 AE/PR/PS 动作名、参数键、必需参数、硬边界与流派（不启动 Adobe、不写盘）",
+      "status": "stable",
+      "tools": [
+        "adobe_guide"
+      ]
     }
   ],
   "selftest": [
     "node selftest.mjs",
-    "node verify-actions.mjs"
+    "node verify-actions.mjs",
+    "node verify-index.mjs"
   ],
   "depends": {
     "runtime": [

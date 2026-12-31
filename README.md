@@ -25,7 +25,7 @@
 | **跨程序联动（PS→AE / AE→PR / PR→AE）** | ✅ | ✅ | ✅ | `lib/interop.js`：PSD 分层导入 / 渲染中间件 / 导入序列，动态链接无脚本 API 故走中间件 |
 | **类型片导演预设（广告/红色宣传/悲剧）** | ✅ | — | — | `lib/genre-presets.js`：按类型给 AE 动作链 + 需人工参数桶，AI 剪辑师分场景出招 |
 | 命令行驱动 | ✅ | ✅ | ✅ | `node cli.mjs ...` |
-| 自检 | ✅ | ✅ | ✅ | 静态：`node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-pr-actions.mjs` + `node verify-ps-actions.mjs` + `node verify-replicate.mjs`；**真机冒烟**：`node verify-live.mjs [--ae\|--ps\|--pr [--start]]` |
+| 自检 | ✅ | ✅ | ✅ | 静态：`node selftest.mjs [--deep] [--run ae\|ps\|pr]` + `node verify-actions.mjs` + `node verify-pr-actions.mjs` + `node verify-ps-actions.mjs` + `node verify-replicate.mjs` + `node verify-index.mjs`；**真机冒烟**：`node verify-live.mjs [--ae\|--ps\|--pr [--start]]` |
 
 ### AE 高层动作（64 个，`adobe_ae_action` / `node cli.mjs actions`）
 
@@ -397,7 +397,7 @@ dsh plugin --profile desktop install-bundle C:\Users\33848\.deepseekharness\dsh-
 - `adobe_genre { action: 'list'|'preset', genre?: 'ad'|'red_promo'|'tragedy', comp?, intensity? }` — **类型片导演预设（AI 剪辑师）**：list=列可用类型；preset=按类型（广告创意/红色宣传/悲剧）给出 AE 动作链 `plan` + 需人工补参数的 `manual` 桶 + 质检 `checks`
 - `adobe_ae_qc { project?, video?, comp?, compIndex?, startFrame?, endFrame?, frameStep?, omTemplate?, timeoutMs?, roi?: {x,y,w,h}, samples?: (number | {t,label})[] }` — **成片闭环质检**：`project` 现渲→分析；`video` 直接质检已有成片（不启动 AE）。返回黑帧/冻帧/亮度/饱和度/字幕带 + `analysis.motion`（全画幅逐帧差分）与可选 `analysis.roi_motion`、`issues` 分级、`source.sha256`/`bytes` 交付证据、`artifacts`（联系表/等距帧/指定时间带标签帧）。详见下方「成片质检」
 - `adobe_native { action: 'probe'|'scan'|'verify'|'plan', target?, paths?, dir?, strict?, recursive?, max?, bpm?, offset?, duration?, beatStep?, sources?, license?, allowEdited?, authNote? }` — **原生+已授权成品剪辑**：probe=ffprobe 规格；scan=目录原始性+授权体检+汇总；verify=判定 raw/licensed/suspect/rejected 并给可解释扣分；plan=BPM→beat 网格切点（`cutTimes` 直喂 `pr.seq.autocut`、`clips` 喂 `pr.seq.place`）。授权用 `license`（清单 json 路径）或 `allowEdited` 显式声明，命中→`licensed`/`authorized_derivative` 并在 `license:{authorized,matched,note}` 留痕
-- `adobe_guide { action?: 'overview'|'boundaries'|'ensure', detail?: 'brief'|'full', app?: 'ae'|'ps'|'pr', actionsFor?: ['ae','ps','pr'], waitMs?, autoStart? }` — **能力全景与硬边界**：overview=三软件分工 + 动作计数 + 推荐流水线 + 边界清单 + 不该用 Adobe 做的事 + 判断口诀（附本机安装版本）；boundaries=只看硬边界；ensure=确保 PR 在运行且桥可用。overview/boundaries 纯静态，不启动 Adobe。详见下方「能力全景与边界」
+- `adobe_guide { action?: 'overview'|'boundaries'|'ensure'|'index', detail?: 'brief'|'full', app?: 'ae'|'ps'|'pr', actionsFor?: ['ae','ps','pr'], query?, limit?, waitMs?, autoStart? }` — **能力全景与硬边界**：overview=三软件分工 + 动作计数 + 推荐流水线 + 边界清单 + 不该用 Adobe 做的事 + 判断口诀（附本机安装版本）；boundaries=只看硬边界；ensure=确保 PR 在运行且桥可用；**index=只读检索索引（v1.16 新增）**：按 app/query/limit 检索 113 个动作的名称/参数键/必需参数 + 边界 + 流派，不启动 Adobe、不写盘。overview/boundaries/index 纯静态。详见下方「能力全景与边界」
 
 示例（AI 直接调用）：
 ```
@@ -453,6 +453,7 @@ node selftest.mjs                                  # 文件完整性 + 工具形
 node selftest.mjs --deep                           # 额外 stat 各 exe
 node selftest.mjs --run ps                         # 真跑一次（会启动 Photoshop）
 node verify-actions.mjs                            # AE 动作库静态自检（380 项，不需要 AE 在跑）
+node verify-index.mjs                              # v1.16.0 adobe_guide action=index 只读索引离线自测（26 项；含生产数据哈希未变断言）
 node verify-pr-actions.mjs                         # PR 动作库静态自检（268 项）
 node verify-replicate.mjs                          # 复刻引擎静态自检（26 项）
 node verify-native.mjs                             # 原生素材审计静态自检（28 项，合成图夹具）
@@ -635,7 +636,7 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 
 **边界（实话）**：`brief` 的「情绪弧分配」和「禁忌」是通用的剪辑经验（节点式规则），不是对某一部片的专属判断；`pick` 的 `quality` 分要由人/上游给（`source value` 可给分辨率/码率技术分），工具只做排序与缺口检查；`critique` 抓的是结构性机械感（等长/重复/缺段/错位），抓不到「审美不好」。
 
-## 一之六、能力全景与边界（`adobe_guide`，2026-12-28 新增，工具 19→20）
+## 一之六、能力全景与边界（`adobe_guide`，2026-12-28 新增，工具 19→20；2026-12-31 v1.16 增 `action=index`）
 
 动作库只回答「能做什么动作」，不回答另外三件同样重要的事：①这台机器上装了什么、能不能用；②哪些动作有实测过的硬边界（比如 Puppet Pin 不能脚本建、`audio.keys` 需要 GUI）；③一件事该怎么拆到多个软件。agent 查不到这些，就会在 AE 里硬造本该由 PS 做的分层、在 AE 里硬拼本该由 PR 做的长片时间线。
 
@@ -644,7 +645,10 @@ python tools/clip-quality/score.py <report.json> [ref_reference.json]
 | `overview` | 三软件分工（PS 素材生产 / AE 动画合成 / PR 剪辑交付）+ 动作计数 + 4 条推荐流水线 + 20 条硬边界 + 5 条「不该用 Adobe 做的事」+ 4 条判断口诀；附本机各应用版本与 exe | `detail`（brief/full）、`app`、`actionsFor` |
 | `boundaries` | 只看硬边界（每条带 `apps` 与 `verified`） | `detail` |
 | `ensure` | 确保 PR 在运行且 pymiere 桥可用（必要时拉起） | `waitMs`、`autoStart` |
+| `index`（v1.16 新增） | **只读检索索引**：AE/PR/PS 113 个动作（名称/说明/参数键/必需参数）+ 硬边界 + 类型片流派 + 工具名；不启动任何 Adobe 应用、不写盘 | `app`（ae/ps/pr）、`query`（关键词）、`limit`（默认 50，上限 200）、`detail`（brief/full 边界文本） |
 
 **本机实测（2026-12-28）**：`overview` → apps 三个全 found（AE 2025 / PS 2027 / PR 2026）、counts `ae:64 / pr:29 / ps:20`、pipelines 4 条（木偶·逐帧·宣传片·漫画动态化）、boundaries 29 条（27 条 `verified:true`）、outOfScope 5 条（AI/AU/ID/AME/其他）；`detail:"full"` 给每条边界的完整上下文（例：`ae-headless-empty-project` = 每次 `-noui -r` 都是独立进程 + 空工程，分步调用状态不保留，必须写成 `steps` + `project` + `save`）。
+
+**v1.16.0 新增 `action=index`（2026-12-31）**：把「113 个动作 + 29 条硬边界 + 3 个类型片流派 + 20 个工具名」做成可检索的只读索引。返回 `{ok, action:"index", app, query, detail, counts:{actions, matchedActions, boundaries, genres}, total, shown, truncated, items:[{app,name,summary,params:[参数键],required}], boundaries:[{id,apps,verified,text}], genres, tools}`；`query` 大小写不敏感，匹配动作名/说明/参数名与边界文本；`brief` 下边界文本截到 180 字，`detail:"full"` 给全文；非法 `app` 返回 `ok:false`。离线自测 `node verify-index.mjs` → PASS 26 / FAIL 0（不启动 Adobe，前后对 `state/` 与 `logs/` 做 sha256 快照断言未变）。
 
 **边界（实话）**：这是静态知识 + 实测结论的快照，不含实时工程状态；动作是否真能跑仍要靠只读检视（`adobe_ae_inspect` / `pr.seq.info` / `ps.doc.info`）；标 `verified:false` 的条目是文档或推测，不当实测用。
